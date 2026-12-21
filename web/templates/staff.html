@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block title %}Staff &amp; CE
+<h2 id="experience">Continuing experience requirements</h2>
+<p class="muted">Minimum exams read or performed, and surveys for physicists, over a rolling window. Each person's page shows the date they will fall below a requirement if nothing more is logged, and the dashboard and digest warn 90 days ahead.</p>
+{% if imported is not none %}<div class="flash">Imported {{ imported }} row(s).{% if import_errors %} Problems: {{ import_errors }}{% endif %}</div>{% endif %}
+<div class="tbl"><table>
+<tr><th>Requirement</th><th>Minimum</th><th>Window</th><th>Applies to</th><th>Also met by</th><th></th></tr>
+{% for r in xreqs %}<tr><td>{{ r.name }}<br><span class="muted" style="font-size:12px">{{ r.source or '' }}</span></td>
+  <td>{% if r.kind == 'survey' %}{{ r.min_count }} units at {{ r.min_facilities or 1 }} facilities{% else %}{{ '{:,}'.format(r.min_count) }} exams{% endif %}</td>
+  <td>{{ r.window_months }} months</td><td>{{ r.applies_to_title or 'everyone' }} doing {{ r.modality }}</td><td>{{ r.waived_by or '' }}</td>
+  <td>{% if can('staff') %}<form class="inline" method="post" action="/staff-experience/requirements"><input type="hidden" name="delete" value="{{ r.id }}"><button class="btn small danger">Remove</button></form>{% endif %}</td></tr>{% endfor %}
+</table></div>
+{% if can('staff') %}
+<form method="post" action="/staff-experience/requirements" class="card" style="margin-top:10px"><b>Add requirement</b>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;align-items:center">
+  <input type="text" name="name" placeholder="Name, e.g. State CT technologist minimum" required>
+  <select name="kind"><option value="exams">Exams</option><option value="survey">Surveys (units)</option></select>
+  <input type="number" name="min_count" placeholder="Minimum" style="width:100px" required>
+  <input type="number" name="min_facilities" placeholder="Facilities (surveys)" style="width:150px">
+  <input type="number" name="window_months" placeholder="Months" style="width:90px" required>
+  <select name="title"><option value="">Any role</option>{% for t in titles %}<option>{{ t }}</option>{% endfor %}</select>
+  <select name="modality">{% for k in ['MG','CT','MR','US','NM','DX','RF','PT'] %}<option>{{ k }}</option>{% endfor %}</select>
+  <select name="waived_by"><option value="">Not waived</option>{% for k in kinds %}<option>{{ k }}</option>{% endfor %}</select>
+  <input type="text" name="source" placeholder="Source / regulation">
+  <button class="btn">Add</button></div>
+  <p class="muted" style="font-size:12px;margin:6px 0 0">Defaults: MQSA 21 CFR 900.12 (physicist 6 units and 2 facilities, radiologist 960, technologist 200 mammograms, all per 24 months) and ACR accreditation for radiologists (200 CT, MRI, ultrasound or NM/PET exams per 36 months, or current ABR MOC). Neither MQSA nor ACR sets an exam minimum for CT, MRI, ultrasound or NM technologists; add your state's or facility's if it has one.</p>
+</form>
+<form method="post" action="/staff-experience/import" class="card" style="margin-top:10px"><b>Paste exam counts from RIS</b>
+  <p class="muted" style="margin:4px 0">One line per person and period: name or login, period end (YYYY-MM or YYYY-MM-DD), modality, count. Comma or tab separated, so a spreadsheet copy works.</p>
+  <textarea name="rows" rows="5" style="width:100%" placeholder="Dr. Rivera, 2026-11, MG, 412&#10;jlee, 2026-11, MG, 96"></textarea>
+  <p><button class="btn">Import</button></p>
+</form>{% endif %}
+{% endblock %}
+{% block content %}
+<h1>Staff credentials and continuing education</h1>
+<p class="muted">Licenses, registrations and MQSA qualifications with expiry dates, and CE hours against each requirement's rolling window. Expired or soon-expiring items show on the dashboard{% if cfg.alerts.get('digest_hour') is not none %} and in the daily e-mail digest{% endif %}.</p>
+<form method="get" class="noprint" style="margin-bottom:10px"><select name="site"><option value="">All sites</option>{% for s in sites() %}<option {{ 'selected' if s == site }}>{{ s }}</option>{% endfor %}</select> <button class="btn">Filter</button></form>
+<div class="tbl"><table>
+<tr><th>Name</th><th>Role</th><th>Modalities</th><th>Credentials</th><th>CE</th><th>Experience</th><th>Next expiry</th></tr>
+{% for r in rows %}
+<tr class="{{ 'r-fail' if r.expired else ('r-warn' if r.soon or r.ce_short or r.xp_short else '') }}">
+  <td><a href="/staff/{{ r.st.id }}">{{ r.st.name }}</a></td><td>{{ r.st.title or '' }}</td><td>{{ (r.st.modalities or []) | join(', ') }}</td>
+  <td>{% for c in r.creds %}<span class="sig {{ 'stale' if c in r.soon else ('no' if c in r.expired else 'ok') }}" title="{{ c.number or '' }}">{{ c.kind }}{% if c in r.expired %} expired{% endif %}</span>{% else %}<span class="muted">none</span>{% endfor %}</td>
+  <td>{% for x in r.ce %}<span class="sig {{ 'ok' if x.ok else 'stale' }}" title="{{ x.req.name }}">{{ x.hours | round(1) }}/{{ x.needed | round(0) | int }} h {{ x.req.category or '' }}</span>{% endfor %}</td>
+  <td>{% for x in r.xp %}<span class="sig {{ 'ok' if x.ok and not (x.lapse and x.lapse < now + timedelta(days=90) and not x.waived) else 'stale' }}" title="{{ x.req.name }}{% if x.lapse %}: falls below {{ x.lapse | d }}{% endif %}">{% if x.waived %}{{ x.req.modality }} MOC{% else %}{{ x.req.modality }} {{ x.count }}/{{ x.req.min_count }}{% if x.req.kind == 'survey' %} units, {{ x.facilities or 0 }}/{{ x.req.min_facilities }} fac.{% endif %}{% endif %}</span>{% endfor %}</td>
+  <td>{% if r.soonest %}<span class="{{ 'exp' if r.soonest < now else ('soon' if r.soonest < now + timedelta(days=60) else '') }}">{{ r.soonest | d }}</span>{% endif %}</td>
+</tr>
+{% else %}<tr><td colspan="7" class="muted">No staff yet.</td></tr>{% endfor %}
+</table></div>
+{% if can('staff') %}
+<form method="post" action="/staff" class="card" style="margin-top:14px">
+  <b>Add a person</b>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;align-items:center">
+    <input type="text" name="name" placeholder="Full name" required>
+    <select name="title">{% for t in titles %}<option>{{ t }}</option>{% endfor %}</select>
+    <input type="text" name="site" placeholder="Site" list="sitelist"><datalist id="sitelist">{% for s in sites() %}<option value="{{ s }}">{% endfor %}</datalist>
+    <input type="text" name="username" placeholder="Login name (optional)">
+    <span>{% for k in ['CT','MR','MG','DX','RF','US','NM','PT'] %}<label style="margin-right:4px"><input type="checkbox" name="modalities" value="{{ k }}"> {{ k }}</label>{% endfor %}</span>
+    <button class="btn primary">Add</button>
+  </div>
+</form>
+{% endif %}
+<h2>CE requirements</h2>
+<div class="tbl"><table>
+<tr><th>Requirement</th><th>Hours</th><th>Window</th><th>Category counted</th><th>Applies to</th><th></th></tr>
+{% for r in reqs %}<tr><td>{{ r.name }}</td><td>{{ r.hours | round(1) }}</td><td>{{ r.window_months }} months</td><td>{{ r.category or 'any' }}</td>
+  <td>{{ r.applies_to_title or 'everyone' }}{% if r.applies_to_modality %} doing {{ r.applies_to_modality }}{% endif %}</td>
+  <td>{% if can('staff') %}<form class="inline" method="post" action="/staff-requirements"><input type="hidden" name="delete" value="{{ r.id }}"><button class="btn small danger">Remove</button></form>{% endif %}</td></tr>{% endfor %}
+</table></div>
+{% if can('staff') %}
+<form method="post" action="/staff-requirements" class="card" style="margin-top:10px"><b>Add requirement</b>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
+  <input type="text" name="name" placeholder="Name, e.g. ARRT CT category A" required>
+  <input type="number" step="any" name="hours" placeholder="Hours" style="width:90px" required>
+  <input type="number" name="window_months" placeholder="Months" style="width:90px" required>
+  <input type="text" name="category" placeholder="Category (blank = any)">
+  <select name="title"><option value="">Any role</option>{% for t in titles %}<option>{{ t }}</option>{% endfor %}</select>
+  <select name="modality"><option value="">Any modality</option>{% for k in ['CT','MR','MG','DX','RF','US','NM','PT'] %}<option>{{ k }}</option>{% endfor %}</select>
+  <button class="btn">Add</button></div>
+  <p class="muted" style="font-size:12px;margin:6px 0 0">Defaults are typical (ARRT 24 h / 2 years; MQSA 15 h / 36 months). Check the current rules for your registry and state.</p>
+</form>{% endif %}
+
+<h2 id="experience">Continuing experience requirements</h2>
+<p class="muted">Minimum exams read or performed, and surveys for physicists, over a rolling window. Each person's page shows the date they will fall below a requirement if nothing more is logged, and the dashboard and digest warn 90 days ahead.</p>
+{% if imported is not none %}<div class="flash">Imported {{ imported }} row(s).{% if import_errors %} Problems: {{ import_errors }}{% endif %}</div>{% endif %}
+<div class="tbl"><table>
+<tr><th>Requirement</th><th>Minimum</th><th>Window</th><th>Applies to</th><th>Also met by</th><th></th></tr>
+{% for r in xreqs %}<tr><td>{{ r.name }}<br><span class="muted" style="font-size:12px">{{ r.source or '' }}</span></td>
+  <td>{% if r.kind == 'survey' %}{{ r.min_count }} units at {{ r.min_facilities or 1 }} facilities{% else %}{{ '{:,}'.format(r.min_count) }} exams{% endif %}</td>
+  <td>{{ r.window_months }} months</td><td>{{ r.applies_to_title or 'everyone' }} doing {{ r.modality }}</td><td>{{ r.waived_by or '' }}</td>
+  <td>{% if can('staff') %}<form class="inline" method="post" action="/staff-experience/requirements"><input type="hidden" name="delete" value="{{ r.id }}"><button class="btn small danger">Remove</button></form>{% endif %}</td></tr>{% endfor %}
+</table></div>
+{% if can('staff') %}
+<form method="post" action="/staff-experience/requirements" class="card" style="margin-top:10px"><b>Add requirement</b>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;align-items:center">
+  <input type="text" name="name" placeholder="Name, e.g. State CT technologist minimum" required>
+  <select name="kind"><option value="exams">Exams</option><option value="survey">Surveys (units)</option></select>
+  <input type="number" name="min_count" placeholder="Minimum" style="width:100px" required>
+  <input type="number" name="min_facilities" placeholder="Facilities (surveys)" style="width:150px">
+  <input type="number" name="window_months" placeholder="Months" style="width:90px" required>
+  <select name="title"><option value="">Any role</option>{% for t in titles %}<option>{{ t }}</option>{% endfor %}</select>
+  <select name="modality">{% for k in ['MG','CT','MR','US','NM','DX','RF','PT'] %}<option>{{ k }}</option>{% endfor %}</select>
+  <select name="waived_by"><option value="">Not waived</option>{% for k in kinds %}<option>{{ k }}</option>{% endfor %}</select>
+  <input type="text" name="source" placeholder="Source / regulation">
+  <button class="btn">Add</button></div>
+  <p class="muted" style="font-size:12px;margin:6px 0 0">Defaults: MQSA 21 CFR 900.12 (physicist 6 units and 2 facilities, radiologist 960, technologist 200 mammograms, all per 24 months) and ACR accreditation for radiologists (200 CT, MRI, ultrasound or NM/PET exams per 36 months, or current ABR MOC). Neither MQSA nor ACR sets an exam minimum for CT, MRI, ultrasound or NM technologists; add your state's or facility's if it has one.</p>
+</form>
+<form method="post" action="/staff-experience/import" class="card" style="margin-top:10px"><b>Paste exam counts from RIS</b>
+  <p class="muted" style="margin:4px 0">One line per person and period: name or login, period end (YYYY-MM or YYYY-MM-DD), modality, count. Comma or tab separated, so a spreadsheet copy works.</p>
+  <textarea name="rows" rows="5" style="width:100%" placeholder="Dr. Rivera, 2026-11, MG, 412&#10;jlee, 2026-11, MG, 96"></textarea>
+  <p><button class="btn">Import</button></p>
+</form>{% endif %}
+{% endblock %}

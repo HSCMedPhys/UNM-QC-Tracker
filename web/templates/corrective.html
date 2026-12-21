@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Corrective actions{% endblock %}
+{% block content %}
+<h1>Failures and corrective action</h1>
+<p class="muted">Every failed QC result in the last {{ days }} days{% if equipment %} for {{ cfg.scanners[equipment].name if equipment in cfg.scanners else equipment }}{% elif site %} at {{ site }}{% endif %}, what was done, and how long until it was fixed.
+  A failure counts as fixed at the earlier of: its linked fault being resolved, or the next passing result of the same test.</p>
+<form method="get" class="noprint" style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap">
+  <select name="site"><option value="">All sites</option>{% for s in sites() %}<option {{ 'selected' if s == site }}>{{ s }}</option>{% endfor %}</select>
+  <select name="days">{% for d in [30, 90, 180, 365, 730] %}<option value="{{ d }}" {{ 'selected' if d == days }}>{{ d }} days</option>{% endfor %}</select>
+  {% if equipment %}<input type="hidden" name="equipment" value="{{ equipment }}">{% endif %}
+  <button class="btn">Show</button> <a class="btn" href="?days={{ days }}&site={{ site }}&equipment={{ equipment }}&format=csv">CSV</a>
+</form>
+<div class="sites">
+  <div class="site"><b>{{ rep.n }}</b> failures</div>
+  <div class="site"><b>{{ rep.open }}</b> still open</div>
+  <div class="site">median time to fix <b>{{ (rep.median_hours | round(1)) if rep.median_hours is not none else '—' }} h</b></div>
+  <div class="site"><b>{{ rep.within_24h }}</b> fixed within 24 h · <b>{{ rep.within_7d }}</b> within 7 days</div>
+</div>
+<div class="tbl"><table>
+<tr><th>Failed</th><th>Equipment</th><th>Test</th><th>Corrective action</th><th>Fixed</th><th>Time to fix</th><th>Reviewed</th></tr>
+{% for r in rep.rows %}{% set s = r.session %}
+<tr class="{{ 'r-fail' if not r.closed_at }}">
+  <td><a href="/sessions/{{ s.id }}">{{ s.when | dt }}</a> <span class="pill {{ s.status }}">{{ L(s.status) }}</span></td>
+  <td>{{ cfg.scanners[s.scanner_id].name if s.scanner_id in cfg.scanners else s.scanner_id }}</td>
+  <td>{{ cfg.protocols[s.protocol_id].name if s.protocol_id in cfg.protocols else s.protocol_id }}</td>
+  <td>{{ r.action or '' }}</td>
+  <td>{% if r.closed_at %}{{ r.closed_at | dt }}<br><span class="muted">{{ r.how }}</span>{% else %}<span class="pill fail">open</span>{% endif %}</td>
+  <td>{{ (r.hours | round(1) ~ ' h') if r.hours is not none else '' }}</td>
+  <td>{{ '✓' if r.reviewed else '' }}</td>
+</tr>
+{% else %}<tr><td colspan="7" class="muted">No failures in this period.</td></tr>{% endfor %}
+</table></div>
+{% endblock %}

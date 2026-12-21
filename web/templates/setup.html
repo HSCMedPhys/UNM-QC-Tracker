@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}First-time setup{% endblock %}
+{% block content %}
+<div class="card" style="max-width:460px;margin:50px auto">
+  <h1>Create the administrator account</h1>
+  <p class="muted">No users exist yet. This account manages users and roles. This page disappears once it is created.</p>
+  {% if error %}<div class="flash err">{{ error }}</div>{% endif %}
+  <form method="post" action="/setup">
+    <p><input type="text" name="username" placeholder="Username" required style="width:100%"></p>
+    <p><input type="text" name="full_name" placeholder="Full name" style="width:100%"></p>
+    <p><input type="text" name="credentials" placeholder="Credentials (e.g. MS, DABR)" style="width:100%"></p>
+    <p><input type="password" name="password" placeholder="Password (10+ characters)" required style="width:100%"></p>
+    <button class="btn primary">Create administrator</button>
+  </form>
+</div>
+{% endblock %}

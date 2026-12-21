@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Diagnostic bundle preview{% endblock %}
+{% block content %}
+<p><a href="/support">&larr; Support</a></p>
+<h1>Diagnostic bundle: what will be sent</h1>
+<p class="muted">Last {{ days }} days. Host names, IP addresses and e-mails {{ 'masked' if mask else 'shown' }}. No images, patient identifiers, passwords or signatures are included. The log files are included as well, with patient attributes removed.</p>
+<form method="post" action="/support/bundle">
+<input type="hidden" name="days" value="{{ days }}">{% if mask %}<input type="hidden" name="mask" value="1">{% endif %}
+<button class="btn primary">Download bundle (.zip)</button>
+</form>
+
+<div class="card"><h2>Results by status</h2>
+<p>{% for k, v in c.status_counts.items() %}{{ k }}: <b>{{ v }}</b>{% if not loop.last %} · {% endif %}{% else %}None{% endfor %}</p></div>
+
+<div class="card"><h2>Sessions with errors, warnings or failures ({{ c.errors | length }})</h2>
+<div class="tbl"><table><tr><th>Session</th><th>Machine</th><th>Test</th><th>Received</th><th>Status</th><th>Flagged measurements</th><th>Note</th></tr>
+{% for e in c.errors[:25] %}<tr><td>{{ e.session }}</td><td>{{ e.machine }}</td><td>{{ e.test }}</td><td>{{ e.received }}</td><td>{{ e.status }}</td><td>{% for k, v in e.flagged.items() %}{{ k }} = {{ v.value | fmt(3) }} ({{ v.status }}){% if not loop.last %}<br>{% endif %}{% endfor %}</td><td class="muted">{{ e.note or '' }}</td></tr>{% endfor %}
+</table></div>{% if c.errors | length > 25 %}<p class="muted">… and {{ c.errors | length - 25 }} more in the file.</p>{% endif %}</div>
+
+<div class="card"><h2>Unassigned series ({{ c.unmatched | length }})</h2>
+{% for u in c.unmatched %}<p>{{ u.reason }} <span class="muted">{{ u.tags }}</span></p>{% else %}<p class="muted">None</p>{% endfor %}</div>
+
+<div class="card"><h2>Configuration (passwords and keys removed)</h2>
+<pre style="max-height:320px;overflow:auto">{{ config_text }}</pre></div>
+{% endblock %}

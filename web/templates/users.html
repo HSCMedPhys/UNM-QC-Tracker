@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Users{% endblock %}
+{% block content %}
+<h1>Users</h1>
+<p class="muted">Signatures show the person's full name and credentials, so fill those in. Users are deactivated, never deleted, so past signatures stay attributable.</p>
+{% if error %}<div class="flash err">{{ error }}</div>{% endif %}
+{% if temp %}<div class="flash">Temporary password for <b>{{ temp.username }}</b>: <code style="font-size:15px">{{ temp.password }}</code><br>Give it to them in person. They must change it at first sign-in. It is not shown again.</div>{% endif %}
+<form method="post" action="/users" class="card" style="margin-bottom:14px">
+  <b>Add user</b><br>
+  <input type="text" name="username" placeholder="Username" required>
+  <input type="text" name="full_name" placeholder="Full name" required>
+  <input type="text" name="credentials" placeholder="Credentials (RT(R)(CT), MD, DABR...)">
+  <input type="text" name="email" placeholder="Email (optional)">
+  <select name="role">{% for r in roles %}<option value="{{ r }}" {% if r == 'tech' %}selected{% endif %}>{{ ROLE_LABELS[r] }}</option>{% endfor %}</select>
+  <button class="btn primary">Add</button>
+</form>
+<div class="tbl"><table>
+  <tr><th>Username</th><th>Name / credentials</th><th>Role</th><th>Active</th><th>Created</th><th></th></tr>
+  {% for u in users %}
+  <tr{% if not u.active %} style="opacity:.55"{% endif %}>
+    <form method="post" action="/users/{{ u.id }}">
+    <td>{{ u.username }}{% if u.locked_until %}<br><span class="muted">locked until {{ u.locked_until | dt }}</span>{% endif %}</td>
+    <td><input type="text" name="full_name" value="{{ u.full_name }}" style="width:150px"> <input type="text" name="credentials" value="{{ u.credentials or '' }}" style="width:110px"></td>
+    <td><select name="role">{% for r in roles %}<option value="{{ r }}" {% if r == u.role %}selected{% endif %}>{{ ROLE_LABELS[r] }}</option>{% endfor %}</select></td>
+    <td><select name="active"><option value="1" {% if u.active %}selected{% endif %}>Active</option><option value="0" {% if not u.active %}selected{% endif %}>Inactive</option></select></td>
+    <td>{{ u.created_at | d }}</td>
+    <td style="white-space:nowrap"><label><input type="checkbox" name="reset" value="1"> reset password</label> <button class="btn">Save</button></td>
+    </form>
+  </tr>
+  {% endfor %}
+</table></div>
+<h2>What each role can do</h2>
+<div class="tbl"><table>
+  <tr><th>Role</th><th>Can</th></tr>
+  <tr><td>Viewer</td><td>See results, trends, reviews and reports</td></tr>
+  <tr><td>Technologist</td><td>Upload, enter visual scores, log faults, sign period reviews as technologist</td></tr>
+  <tr><td>Physician / radiologist</td><td>Sign off individual results and period reviews as physician, log faults</td></tr>
+  <tr><td>Medical physicist</td><td>All of the above as physicist, plus baselines, re-analysis, unassigned inbox, unlock / void records (with reason), audit trail</td></tr>
+  <tr><td>Administrator</td><td>Everything, plus user management</td></tr>
+</table></div>
+{% endblock %}

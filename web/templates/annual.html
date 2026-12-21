@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}{{ scanner.name }} annual {{ year }}{% endblock %}
+{% block content %}
+<p class="muted noprint"><a href="/scanners/{{ scanner.id }}">← {{ scanner.name }}</a> ·
+  <a href="?year={{ year - 1 }}">← {{ year - 1 }}</a> · <a href="?year={{ year + 1 }}">{{ year + 1 }} →</a> ·
+  <a href="/reviews/{{ scanner.id }}?period=survey&d={{ start | d }}">Sign this survey year</a> ·
+  <button class="btn small" data-print>Print / PDF</button></p>
+<h1>Annual QC summary for the physicist survey: {{ scanner.name }}, {{ period_label('survey', start) if anchor else year }}</h1>
+<p class="muted">{{ start | d }} to {{ (end - timedelta(days=1)) | d }}{% if anchor %} (survey date {{ anchor.strftime('%b %d') }}){% else %} (calendar year: no survey date set{% if can('physics') %}, <a href="/equipment/{{ scanner.id }}">set it</a>{% endif %}){% endif %}</p>
+<p class="muted">{{ scanner.modality }} · {{ scanner.site }}{% if scanner.location %} · {{ scanner.location }}{% endif %} · generated {{ now | dt }} by {{ user.display }}.
+  Use this with the hands-on annual survey: it summarises the routine QC record for the year (ACR and MQSA ask the physicist to review it).</p>
+
+<h2>Routine QC performance</h2>
+{% if since > start %}<p class="muted">Records in this system start on {{ since | d }}, so expected counts run from that date.</p>{% endif %}
+<div class="tbl"><table>
+  <tr><th>Test</th><th>Frequency</th><th>Expected</th><th>Performed</th><th>Done on time</th><th>Pass</th><th>Warn</th><th>Fail</th><th>Missed periods</th></tr>
+  {% for x in protos %}<tr>
+    <td>{{ x.p.name }}</td><td>{{ x.p.frequency }}</td><td>{{ x.pc.expected }}</td><td>{{ x.pc.performed }}</td>
+    <td>{% if x.rate is not none %}<b style="color:{{ 'var(--pass)' if x.rate >= 95 else ('var(--warn)' if x.rate >= 80 else 'var(--fail)') }}">{{ '%.0f' % x.rate }} %</b>{% else %}—{% endif %}</td>
+    <td>{{ x.pc.counts.pass }}</td><td>{{ x.pc.counts.warn }}</td><td>{{ x.pc.counts.fail + x.pc.counts.error }}</td>
+    <td class="muted">{{ x.pc.missed[:6] | join(', ') }}{% if x.pc.missed | length > 6 %} and {{ x.pc.missed | length - 6 }} more{% endif %}</td></tr>{% endfor %}
+</table></div>
+<p class="muted">{{ comp.n_voided }} voided record(s) kept but excluded.</p>
+
+{% for x in protos if x.metrics %}
+<h2>{{ x.p.name }}: measurements over the year</h2>
+<div class="tbl"><table>
+  <tr><th>Measurement</th><th>n</th><th>Mean</th><th>SD</th><th>Min</th><th>Max</th><th>Latest</th><th>Baseline</th><th>Drift / year <span class="muted" style="text-transform:none">(linear fit)</span></th><th>Limit</th><th>Out of limit</th></tr>
+  {% for m in x.metrics %}<tr class="{{ 'r-warn' if m.out }}">
+    <td>{{ m.label }} <span class="muted">{{ m.units }}</span></td><td>{{ m.n }}</td><td>{{ m.mean | fmt(4) }}</td><td>{{ m.sd | fmt(3) }}</td>
+    <td>{{ m.min | fmt(4) }}</td><td>{{ m.max | fmt(4) }}</td><td>{{ m.latest | fmt(4) }}</td><td>{{ m.baseline | fmt(4) }}</td>
+    <td>{{ m.slope | fmt(3) }}</td><td class="muted">{{ m.tol }}</td><td>{{ m.out or '' }}</td></tr>{% endfor %}
+</table></div>
+{% endfor %}
+
+<h2>Warnings and failures, and what was done</h2>
+{% set ns2 = namespace(any=false) %}
+<div class="tbl"><table>
+  <tr><th>Date</th><th>Test</th><th>Result</th><th>Signed off</th><th>Comments / repeat</th></tr>
+  {% for x in protos %}{% for s in x.fails %}{% set ns2.any = true %}<tr class="r-{{ s.status }}">
+    <td><a href="/sessions/{{ s.id }}">{{ s.when | dt }}</a></td><td>{{ x.p.name }}</td><td><span class="pill {{ s.status }}">{{ s.status }}</span></td>
+    <td>{{ s.reviewed_by or 'not yet' }}{% if s.review_comment %}<br><span class="muted">{{ s.review_comment }}</span>{% endif %}</td>
+    <td>{% for c in comments.get(s.id, []) %}<div><span class="muted">{{ c.author_display }}:</span> {{ c.text }}</div>{% endfor %}</td></tr>{% endfor %}{% endfor %}
+  {% if not ns2.any %}<tr><td colspan="5" class="muted">None in this period.</td></tr>{% endif %}
+</table></div>
+
+<h2>Service and faults</h2>
+<div class="tbl"><table>
+  <tr><th>Opened</th><th>Kind</th><th>Description</th><th>Resolved</th></tr>
+  {% for e in comp.events %}<tr><td>{{ e.opened_at | dt }}</td><td>{{ e.kind }}</td><td>{{ e.description }}</td><td>{% if e.resolved_at %}{{ e.resolved_at | d }}: {{ e.resolution or '' }}{% else %}<b>open</b>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="4" class="muted">None.</td></tr>{% endfor %}
+</table></div>
+
+<h2>Sign-offs recorded in this period</h2>
+<div class="tbl"><table>
+  <tr><th>Period</th><th>Role</th><th>Signed by</th><th>When</th><th>Status</th></tr>
+  {% for r in reviews %}<tr><td>{{ period_label(r.period_type, r.period_start) }}</td><td>{{ r.signer_role }}</td><td>{{ r.signer_display }}</td><td>{{ r.signed_at | dt }}</td>
+    <td>{% if r.invalidated_at %}<span class="pill warn">needs re-signing</span>{% else %}<span class="pill pass">valid</span>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="5" class="muted">No sign-offs recorded in this period.</td></tr>{% endfor %}
+</table></div>
+
+<h2>Physicist's evaluation</h2>
+<div class="card" style="min-height:160px">
+  <p><b>Routine QC program adequate:</b> ☐ Yes ☐ No, see recommendations</p>
+  <p><b>Recommendations:</b></p><p style="height:70px"></p>
+  <p><b>Medical physicist:</b> ______________________ &nbsp; <b>Date:</b> ____________</p>
+</div>
+{% endblock %}

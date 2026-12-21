@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}{{ e.name if e else 'Add equipment' }}{% endblock %}
+{% block content %}
+<p class="muted"><a href="/equipment">← Equipment</a></p>
+{% set edit = can('physics') %}
+<h1>{{ e.name if e else 'Add equipment' }}</h1>
+{% if e %}<p class="muted">{{ MODALITIES.get(e.modality, e.modality) }} · {{ e.site }} · <a href="/scanners/{{ e.id }}">QC results &amp; trends</a> ·
+  <a href="/equipment/{{ e.id }}/packet">Accreditation packet</a> · <a href="/equipment/{{ e.id }}/packet.zip">Download packet (.zip)</a> ·
+  <a href="/corrective-actions?equipment={{ e.id }}">Corrective actions</a></p>{% endif %}
+<div class="row">
+<div>
+<form method="post" action="{{ '/equipment/' ~ e.id if e else '/equipment/new' }}" class="card">
+  <h2 style="margin-top:0">Details</h2>
+  <dl class="kv" style="row-gap:8px">
+    <dt>Name</dt><dd><input type="text" name="name" value="{{ e.name if e else '' }}" required {{ 'disabled' if (e and e.from_config) or not edit }} style="width:100%"></dd>
+    <dt>Type</dt><dd><select name="modality" {{ 'disabled' if (e and e.from_config) or not edit }}>{% for k, v in MODALITIES.items() %}<option value="{{ k }}" {{ 'selected' if e and e.modality == k }}>{{ v }}</option>{% endfor %}</select>
+      {% if e and e.from_config %}<span class="muted">(set in the config file)</span>{% endif %}</dd>
+    <dt>Site</dt><dd><input type="text" name="site" list="sitelist" value="{{ e.site if e else '' }}" {{ 'disabled' if not edit }}>
+      <datalist id="sitelist">{% for s in sites() %}<option value="{{ s }}">{% endfor %}</datalist></dd>
+    {% for f, label in [('location', 'Room / location'), ('manufacturer', 'Manufacturer'), ('model', 'Model'), ('serial', 'Serial number'),
+                        ('service_vendor', 'Service vendor'), ('service_contract', 'Contract number'), ('service_phone', 'Service phone')] %}
+    <dt>{{ label }}</dt><dd><input type="text" name="{{ f }}" value="{{ (e[f] or '') if e else '' }}" {{ 'disabled' if not edit }} style="width:100%"></dd>
+    {% endfor %}
+    {% for f, label, ph in [('contact_email', 'Monitor user e-mail', 'reminders before display QC (home workstations too)'),
+                            ('escalation_email', 'Biomed / vendor e-mail', 'failures are escalated here'),
+                            ('barcode', 'Label code', 'printed barcode, optional')] %}
+    <dt>{{ label }}</dt><dd><input type="text" name="{{ f }}" value="{{ (e[f] or '') if e else '' }}" placeholder="{{ ph }}" {{ 'disabled' if not edit }} style="width:100%"></dd>
+    {% endfor %}
+    {% if e and e.modality == 'USPROBE' %}<dt>Endocavity</dt><dd><input type="hidden" name="intracavitary_form" value="1"><label><input type="checkbox" name="intracavitary" value="1" {{ 'checked' if e.intracavitary }} {{ 'disabled' if not edit }}> needs high-level disinfection</label></dd>{% endif %}
+    {% for f, label in [('install_date', 'Installed'), ('contract_expires', 'Service contract ends'), ('accreditation_expires', 'Accreditation expires'), ('survey_date', 'Annual physics survey date')] %}
+    <dt>{{ label }}</dt><dd><input type="date" name="{{ f }}" value="{{ (e[f] | d) if e and e[f] else '' }}" {{ 'disabled' if not edit }}></dd>
+    {% endfor %}
+    <dd class="muted" style="font-size:12px;grid-column:2;margin-top:-2px">The physicist's annual sign-off year runs from this date's anniversary (calendar year if blank).</dd>
+    <dt>QC days</dt><dd><input type="hidden" name="has_days" value="1">{% for d in ['mon','tue','wed','thu','fri','sat','sun'] %}
+      <label style="margin-right:6px"><input type="checkbox" name="operating_days" value="{{ d }}" {{ 'checked' if e and d in (e.operating_days or []) }} {{ 'disabled' if not edit }}> {{ d }}</label>{% endfor %}
+      <div class="muted" style="font-size:12px">Days daily QC is required. None ticked = every day.</div></dd>
+    <dt>Status</dt><dd><select name="active" {{ 'disabled' if not edit }}><option value="1">In service</option><option value="0" {{ 'selected' if e and not e.active }}>Retired</option></select></dd>
+    <dt>Notes</dt><dd><textarea name="notes" rows="2" {{ 'disabled' if not edit }}>{{ e.notes or '' if e else '' }}</textarea></dd>
+  </dl>
+  {% if e and not e.from_config %}{% else %}{% if not e %}<p class="muted" style="font-size:12px">Default daily and weekly tests for the type are assigned automatically; change them after saving.</p>{% endif %}{% endif %}
+  {% if edit %}<p><button class="btn primary">Save</button></p>{% endif %}
+</form>
+</div>
+{% if e %}
+<div>
+  <form method="post" action="/equipment/{{ e.id }}" class="card">
+    <input type="hidden" name="tests_form" value="1"><input type="hidden" name="active" value="{{ '1' if e.active else '0' }}">
+    <h2 style="margin-top:0">Tests for this equipment</h2>
+    {% if image_tests or can('physics') %}<p><b>Automatic (images from PACS)</b><br>{% for p in image_tests %}{% if p.analysis == 'roi_phantom' %}<a href="/phantoms/{{ p.id }}">{{ p.name }}</a> <span class="muted">({{ p.frequency }}, phantom builder)</span>{% else %}{{ p.name }} <span class="muted">({{ p.frequency }})</span>{% endif %}<br>{% endfor %}{% if can('physics') %}<a href="/phantoms" style="font-size:12px">Add a phantom with the phantom builder</a>{% endif %}</p>{% endif %}
+    <b>Checklists and forms</b>
+    {% set ns = namespace(mod='') %}
+    <div style="columns:2;column-gap:20px;margin-top:6px">
+    {% for t in templates_ | sort(attribute='modality') %}
+      {% if t.modality in (e.modality, 'OTHER') or t.id in assigned %}
+      <label style="display:block;break-inside:avoid"><input type="checkbox" name="tests" value="{{ t.id }}" {{ 'checked' if t.id in assigned }} {{ 'disabled' if not edit }}>
+        {{ t.name }} <span class="muted">({{ t.frequency }})</span></label>
+      {% endif %}
+    {% endfor %}
+    </div>
+    <details style="margin-top:6px"><summary class="muted">Tests for other modalities</summary>
+    {% for t in templates_ if t.modality not in (e.modality, 'OTHER') and t.id not in assigned %}
+      <label style="display:block"><input type="checkbox" name="tests" value="{{ t.id }}" {{ 'disabled' if not edit }}> {{ t.name }} <span class="muted">({{ MODALITIES[t.modality] }}, {{ t.frequency }})</span></label>
+    {% endfor %}</details>
+    {% if edit %}<p><button class="btn primary">Save tests</button> <a href="/tests/new">Build a new test</a></p>{% endif %}
+  </form>
+
+  <h2>Documents</h2>
+  <div class="tbl"><table>
+    <tr><th>Type</th><th>Title</th><th>Date</th><th>Expires</th></tr>
+    {% for d in docs if not d.voided %}<tr><td>{{ DOC_TYPES.get(d.doc_type, d.doc_type) }}</td><td><a href="/documents/{{ d.id }}/download">{{ d.title }}</a></td><td>{{ d.doc_date | d }}</td><td>{{ d.expires | d }}</td></tr>
+    {% else %}<tr><td colspan="4" class="muted">No documents yet. Upload the annual physicist survey, accreditation certificate and service reports here.</td></tr>{% endfor %}
+  </table></div>
+  {% if can('documents') %}{% with equipment_id=e.id %}{% include "_upload_form.html" %}{% endwith %}{% endif %}
+
+  <h2>Service history</h2>
+  <div class="tbl"><table>
+    <tr><th>Opened</th><th>Type</th><th>Description</th><th>Resolved</th></tr>
+    {% for ev in events %}<tr><td>{{ ev.opened_at | dt }}</td><td>{{ ev.kind }}</td><td>{{ ev.description }}</td><td>{% if ev.resolved_at %}{{ ev.resolved_at | dt }}{% else %}<span class="pill fail">open</span>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="4" class="muted">None.</td></tr>{% endfor %}
+  </table></div>
+</div>
+{% endif %}
+</div>
+{% endblock %}

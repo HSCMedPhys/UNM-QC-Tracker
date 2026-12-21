@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Support &amp; self-test{% endblock %}
+{% block content %}
+<h1>Support &amp; self-test</h1>
+<p class="muted">Everything on this page works inside the hospital network. The app never contacts the vendor, the internet or any cloud service: problems are diagnosed here, or with a bundle that you download, review and send yourself.</p>
+
+<div class="card">
+<h2>Self-test</h2>
+<p class="muted">Checks the DICOM receiver, PACS link, database, disk space, mail relay, certificates, clock and recent errors, and says what to do about each problem.</p>
+<form method="post" action="/support/selftest"><button class="btn primary">Run self-test</button></form>
+{% if tests %}
+<div class="tbl" style="margin-top:10px"><table>
+<tr><th>Check</th><th>Result</th><th>Detail</th><th>What to do</th></tr>
+{% for t in tests %}
+<tr><td>{{ t.name }}</td>
+<td>{% if t.status == 'pass' %}<span class="pill pass">OK</span>{% elif t.status == 'warn' %}<span class="pill warn">check</span>{% elif t.status == 'fail' %}<span class="pill fail">problem</span>{% else %}<span class="pill due">info</span>{% endif %}</td>
+<td>{{ t.detail }}</td><td class="muted">{{ t.fix }}</td></tr>
+{% endfor %}
+</table></div>
+{% endif %}
+</div>
+
+{% if can('admin') %}
+<div class="card">
+<h2>Diagnostic bundle</h2>
+<p class="muted">A .zip with the self-test, recent errors, unassigned series (equipment tags only), the app log and the configuration with passwords and keys removed. It never contains images, patient names, IDs or dates of birth, or user password hashes. Preview it, download it, and send it to your physicist or support contact by your approved internal route.</p>
+<form method="get" action="/support/bundle-preview" class="inline">
+Cover the last <select name="days">{% for d in (3, 7, 14, 30) %}<option value="{{ d }}" {% if d == 7 %}selected{% endif %}>{{ d }} days</option>{% endfor %}</select>
+<label><input type="checkbox" name="mask" value="1" checked> mask host names, IP addresses and e-mails</label>
+<button class="btn">Preview contents</button>
+</form>
+</div>
+{% endif %}
+
+<div class="card">
+<h2>Network: the only connections this setup needs</h2>
+<p class="muted">Built from the current configuration. Give this to IT: allow these, and block everything else in both directions at the server and network firewall. See docs/NETWORK.md for firewall rules.</p>
+<div class="tbl"><table>
+<tr><th>Direction</th><th>Purpose</th><th>From</th><th>To</th><th>Port</th><th>Protocol</th></tr>
+{% for r in plan %}
+<tr><td>{{ 'Inbound' if r.dir == 'in' else 'Outbound' }}</td><td>{{ r.what }}</td><td>{{ r['from'] }}</td><td>{{ r.to }}</td><td>{{ r.port }}</td>
+<td>{% if r.proto == 'BLOCK' %}<span class="pill fail">block</span>{% else %}{{ r.proto }}{% endif %}</td></tr>
+{% endfor %}
+</table></div>
+</div>
+
+<div class="card">
+<h2>Patient-data guard</h2>
+<p>Incoming images whose patient name or ID does not look like a phantom registration are handled with: <b>{{ {'strip': 'remove identifiers, then analyse', 'quarantine': 'remove identifiers and hold in Unassigned', 'reject': 'do not store'}[privacy.action] }}</b>{% if not privacy.enabled %} <span class="pill warn">guard is off</span>{% endif %}. Set in <code>privacy.on_patient_data</code>.</p>
+{% if guard %}
+<div class="tbl"><table><tr><th>When</th><th>What happened (no identifiers are kept)</th></tr>
+{% for a in guard %}<tr><td>{{ a.at.strftime('%Y-%m-%d %H:%M') }}</td><td>{{ a.detail }}</td></tr>{% endfor %}
+</table></div>
+{% else %}<p class="muted">No patient data has arrived.</p>{% endif %}
+</div>
+
+<div class="card">
+<h2>Version and offline updates</h2>
+<p>Installed version: <b>{{ version }}</b></p>
+<p class="muted">Updates are signed files that IT copies to the server and installs from the command line with the service stopped. The app never downloads updates and cannot be updated from this page.</p>
+<pre>python -m qcapp update verify imaging-qc-X.Y.Z.qcu
+python -m qcapp update apply  imaging-qc-X.Y.Z.qcu
+python -m qcapp update rollback</pre>
+<p><b>Trusted signing keys</b> (compare the fingerprint with the one your publisher gives you by phone or in person):</p>
+{% if keys %}<ul>{% for k in keys %}<li>{{ k.name }}: <code>{{ k.fp }}</code></li>{% endfor %}</ul>
+{% else %}<p><span class="pill warn">none installed</span> No update can be verified until a public key is placed in config/update_keys/.</p>{% endif %}
+{% if history %}<p><b>Update history</b></p>
+<div class="tbl"><table><tr><th>When</th><th>Action</th><th>Version</th><th>Signed by</th></tr>
+{% for e in history %}<tr><td>{{ e.at.replace('T', ' ') }}</td><td>{{ e.action }}</td><td>{% if e.action == 'apply' %}{{ e['from'] }} → {{ e.to }}{% endif %}</td><td>{{ e.signer or '' }} {% if e.fingerprint %}<code>{{ e.fingerprint }}</code>{% endif %}</td></tr>{% endfor %}
+</table></div>{% endif %}
+</div>
+{% endblock %}

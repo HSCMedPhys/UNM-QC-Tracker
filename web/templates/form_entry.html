@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}{{ p.name }}{% endblock %}
+{% block content %}
+<p class="muted"><a href="/scanners/{{ scanner.id }}">← {{ scanner.name }}</a></p>
+<h1>{{ p.name }}</h1>
+<p class="muted">{{ scanner.name }} · {{ scanner.site }} · {{ p.frequency }}
+  {% if machine %}· {{ [machine.manufacturer, machine.model] | select | join(' ') }}{% if machine.serial %} · S/N {{ machine.serial }}{% endif %}{% if machine.location %} · {{ machine.location }}{% endif %}{% endif %}
+  · <a href="/protocols/{{ p.id }}/card?scanner={{ scanner.id }}">protocol card</a>
+  {% if p.description %}<br>{{ p.description }}{% endif %}</p>
+{% if not sess and prefilled %}<div class="flash">Settings are pre-filled from the last entry ({{ last.when | dt }}, {{ (last.header or {}).get('PerformedBy', '') }}). Check them before submitting. Pass/fail items are never pre-filled.</div>
+{% elif not sess and last %}<div class="flash">Grey "last" hints show the previous entry ({{ last.when | dt }}).</div>{% endif %}
+<form method="post" action="{{ '/sessions/' ~ sess.id ~ '/form' if sess else '/forms/' ~ scanner.id ~ '/' ~ p.id }}">
+<div class="tbl">
+{% for it in p.items %}{% set v = values.get(it.key) %}
+  <div class="formitem">
+    <div class="lbl">{{ it.label }}{% if it.units %} <span class="muted">({{ it.units }})</span>{% endif %}
+      {% if it.help %}<div class="help">{{ it.help }}</div>{% endif %}
+      {% if p.metrics.get(it.key) and p.metrics[it.key].scored and it.type in ('number', 'calc') %}<div class="help">Limit: {{ p.metrics[it.key].describe() }}</div>{% endif %}
+      {% if not sess and last is defined and last %}{% set lv = (last_vals or {}).get(it.key) %}{% set lt = (last_texts or {}).get(it.key) %}
+        {% if it.type == 'passfail' and lv is not none %}<div class="help">last: {{ 'pass' if lv == 1 else 'fail' }}</div>
+        {% elif it.type in ('number', 'calc') and lv is not none %}<div class="help">last: {{ lv | fmt(4) }}{% if it.units %} {{ it.units }}{% endif %}</div>
+        {% elif lt and it.type == 'text' %}<div class="help">last: {{ lt[:80] }}</div>{% endif %}
+      {% endif %}</div>
+    <div>
+    {% if it.type == 'passfail' %}
+      <span class="seg"><input type="radio" id="{{ it.key }}_p" name="{{ it.key }}" value="pass" {{ 'checked' if v == 1 }}><label class="p" for="{{ it.key }}_p">Pass</label>
+        <input type="radio" id="{{ it.key }}_f" name="{{ it.key }}" value="fail" {{ 'checked' if v == 0 }}><label class="f" for="{{ it.key }}_f">Fail</label></span>
+    {% elif it.type == 'number' %}
+      <input type="number" step="any" inputmode="decimal" name="{{ it.key }}" value="{{ '' if v is none else v }}">
+    {% elif it.type == 'choice' %}
+      <select name="{{ it.key }}"><option value="">—</option>{% for c in it.choices or [] %}<option {{ 'selected' if texts.get(it.key) == c }}>{{ c }}</option>{% endfor %}</select>
+    {% elif it.type == 'text' %}
+      <textarea name="{{ it.key }}" rows="2" cols="40">{{ texts.get(it.key, '') }}</textarea>
+    {% elif it.type == 'calc' %}
+      <span class="muted">calculated: {{ it.formula }}{% if v is not none %} = <b>{{ v | fmt(4) }}</b>{% endif %}</span>
+    {% endif %}
+    </div>
+  </div>
+{% endfor %}
+</div>
+<p style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+  {% if not sess %}<label>Performed <input type="datetime-local" name="performed" value="{{ today.strftime('%Y-%m-%dT%H:%M') }}"></label>
+  {% else %}<input type="text" name="reason" placeholder="Reason for the change (recorded)" style="width:320px">{% endif %}
+  <button class="btn primary" style="padding:12px 26px;font-size:16px">{{ 'Save changes' if sess else 'Submit' }}</button>
+  <span class="muted">as {{ user.display }}</span>
+</p>
+</form>
+{% endblock %}

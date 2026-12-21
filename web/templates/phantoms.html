@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Phantom builder{% endblock %}
+{% block content %}
+<h1>Phantom builder</h1>
+<p class="muted" style="max-width:820px">Set up a new phantom without any software change, for example when a vendor asks you to use their own QC phantom.
+  Upload one image of it, click to place regions (inserts, background, uniformity areas), choose what to measure and the limits,
+  and assign it to machines. From then on every matching series that arrives from PACS is measured and scored automatically.
+  The app finds the phantom on each scan and copes with shifts, small rotations and a different pixel size or matrix.
+  Besides ROIs it has tools for slice-thickness ramps and wedges, MTF from an edge or wire, bar and hole groups,
+  low-contrast detectability and pin geometry, so most vendor phantoms need no software change.</p>
+
+<div class="tbl"><table>
+<tr><th>Phantom</th><th>Type</th><th>Frequency</th><th>ROIs</th><th>Measurements</th><th>Machines</th><th>Version</th><th>Status</th></tr>
+{% for d in designs %}
+<tr data-href="/phantoms/{{ d.id }}"><td><a href="/phantoms/{{ d.id }}">{{ d.name }}</a>{% if d.description %}<br><span class="muted" style="font-size:12px">{{ d.description }}</span>{% endif %}</td>
+  <td>{{ MODALITIES.get(d.modality, d.modality) }}</td><td>{{ d.frequency }}</td><td>{{ (d.rois or []) | length }}</td><td>{{ (d.measures or []) | length }}</td>
+  <td>{{ assigned[d.id] | join(', ') or '—' }}</td><td>v{{ d.version }} <span class="muted" style="font-size:12px">{{ d.updated_by or '' }} {{ d.updated_at.strftime('%Y-%m-%d') if d.updated_at }}</span></td>
+  <td>{% if d.active %}<span class="pill pass">Active</span>{% else %}<span class="pill info">Retired</span>{% endif %}</td></tr>
+{% else %}<tr><td colspan="8" class="muted">No phantoms built yet.</td></tr>{% endfor %}
+</table></div>
+
+<h2>New phantom</h2>
+<form class="card" method="post" action="/phantoms/new" enctype="multipart/form-data" style="max-width:820px">
+  <dl class="kv" style="row-gap:8px">
+    <dt>Name</dt><dd><input type="text" name="name" required style="width:360px" placeholder="e.g. Vendor daily QC phantom"></dd>
+    <dt>Type</dt><dd><select name="modality">{% for k, v in modalities.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></dd>
+    <dt>Frequency</dt><dd><select name="frequency">{% for f in frequencies %}<option {{ 'selected' if f == 'daily' }}>{{ f }}</option>{% endfor %}</select></dd>
+    <dt>Position ROIs from</dt><dd><select name="anchor"><option value="phantom">The phantom (found on each image)</option><option value="image">The image centre (flat-field / detector tests)</option></select></dd>
+    <dt>Description</dt><dd><input type="text" name="description" style="width:480px" placeholder="optional, e.g. vendor name and phantom model"></dd>
+    <dt>Reference image(s)</dt><dd><input type="file" name="files" multiple required accept=".dcm,application/dicom,*/*">
+      <br><span class="muted" style="font-size:12px">One DICOM image, or the whole series (the middle slice is used unless you choose another).
+      Use a well-positioned scan made with the protocol the vendor specifies. Patient fields are removed when it is stored.</span></dd>
+  </dl>
+  <p><button class="btn primary">Upload and open the builder</button></p>
+</form>
+{% endblock %}

@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Tests{% endblock %}
+{% block content %}
+<h1>Tests and limits</h1>
+<p class="muted">Checklists and forms are built here without code changes. Image analyses are defined in the config file, but their limits can be changed here (every change is recorded with a reason).</p>
+{% if can('physics') %}<p><a class="btn primary" href="/tests/new">Build a new test</a></p>{% endif %}
+<h2>Checklists and forms</h2>
+<div class="tbl"><table>
+<tr><th>Test</th><th>Type</th><th>Frequency</th><th>Items</th><th>Used on</th><th>Version</th><th></th></tr>
+{% for t in tmpl %}
+<tr{% if not t.active %} style="opacity:.55"{% endif %}><td><a href="/tests/{{ t.id }}">{{ t.name }}</a>{% if not t.active %} (retired){% endif %}{% if t.builtin %} <span class="muted">built-in</span>{% endif %}</td>
+  <td>{{ MODALITIES.get(t.modality, t.modality) }}</td><td>{{ t.frequency }}</td><td>{{ t.items | length }}</td>
+  <td>{{ usage.get(t.id, 0) }}</td><td>v{{ t.version }} <span class="muted">{{ t.updated_at | d }}</span></td>
+  <td>{% if can('physics') %}<a href="/tests/new?copy_from={{ t.id }}">Copy</a>{% endif %}</td></tr>
+{% endfor %}
+</table></div>
+<h2>Automatic image analyses</h2>
+<div class="tbl"><table>
+<tr><th>Test</th><th>Type</th><th>Frequency</th><th>Metrics</th><th>Limits</th></tr>
+{% for p in image %}{% set n = overrides | selectattr(0, 'equalto', p.id) | list | length %}
+<tr><td>{{ p.name }}</td><td>{{ MODALITIES.get(p.modality, p.modality) }}</td><td>{{ p.frequency }}</td><td>{{ p.metrics | length }}</td>
+  <td><a href="/tests/limits/{{ p.id }}">{{ 'Edit limits' if can('physics') else 'View limits' }}</a>{% if n %} <span class="pill warn">{{ n }} changed</span>{% endif %}</td></tr>
+{% endfor %}
+</table></div>
+{% endblock %}

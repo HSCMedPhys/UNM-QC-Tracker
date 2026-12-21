@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Upload{% endblock %}
+{% block content %}
+<h1>Upload QC images</h1>
+<p class="muted">For when PACS routing is not set up yet, or to re-send a series by hand. Select every file of the series (DICOM). They go through the same matching and analysis as images from PACS.</p>
+<form method="post" enctype="multipart/form-data" class="card">
+  <input type="file" name="files" multiple required>
+  <button class="btn primary">Upload and analyse</button>
+</form>
+{% if result %}
+<h2>Result</h2>
+<p>{{ result.n_files }} file(s) received.</p>
+{% if result.sessions %}
+<ul>{% for s in result.sessions %}<li><a href="/sessions/{{ s.id }}">{{ cfg.scanners[s.scanner_id].name }} – {{ cfg.protocols[s.protocol_id].name }}</a> <span class="pill {{ s.status }}">{{ L(s.status) }}</span></li>{% endfor %}</ul>
+{% else %}
+<div class="flash err">No series could be matched to a scanner/protocol. Check the <a href="/inbox">Unassigned</a> page.</div>
+{% endif %}
+{% endif %}
+{% endblock %}

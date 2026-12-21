@@ -1,0 +1,173 @@
+{% extends "base.html" %}
+{% block title %}Session {{ s.id }}{% endblock %}
+{% block content %}
+<p class="muted"><a href="/scanners/{{ s.scanner_id }}">← {{ scanner.name if scanner else s.scanner_id }}</a></p>
+<h1>{{ protocol.name if protocol else s.protocol_id }} <span class="pill {{ s.status }}">{{ L(s.status) }}</span></h1>
+{% if protocol and protocol.kind == 'image' and vstatus is not none and not vstatus.signoff %}<div class="flash err">This analysis has not been validated on this scanner yet. Compare it with your own measurements on real phantom images and sign it off (<a href="/validation/{{ s.scanner_id }}/{{ s.protocol_id }}">validation</a>) before relying on it clinically.</div>{% endif %}
+<p class="muted">Acquired {{ s.when | dt }} · received {{ s.received_at | dt }} via {{ s.source }} · {{ s.n_images }} image(s) · {{ s.analysis_version or '' }}
+  {% if prev %}· <a href="/sessions/{{ prev.id }}" data-key="p">← previous</a>{% endif %}
+  {% if nxt %}· <a href="/sessions/{{ nxt.id }}" data-key="n">next →</a>{% endif %}
+  {% if protocol %}· <a href="/protocols/{{ s.protocol_id }}/card?scanner={{ s.scanner_id }}">protocol card</a>{% endif %}
+  {% if comments %}· <a href="#comments">{{ comments | length }} comment{{ 's' if comments | length != 1 }}</a>{% endif %}</p>
+
+{% if s.voided %}<div class="void"><b>Voided</b> by {{ s.voided_by }} on {{ s.voided_at | dt }}: {{ s.void_reason }}. Kept for the record; excluded from trends and compliance.</div>{% endif %}
+{% if s.locked %}<div class="lock">🔒 <b>Locked.</b> This record has been signed off and cannot be changed.
+  {% if can('physics') %}<form class="inline" method="post" action="/sessions/{{ s.id }}/unlock" style="margin-left:8px">
+    <input type="text" name="reason" placeholder="Reason for unlocking (required)" required style="width:300px">
+    <button class="btn">Unlock</button></form>{% endif %}
+  <div class="muted" style="font-size:12px;margin-top:4px">Unlocking is logged and any period review covering this date will need to be signed again.</div></div>{% endif %}
+{% if s.error %}<div class="flash {% if s.status == 'error' %}err{% endif %}">{{ s.error }}</div>{% endif %}
+{% if steps %}
+<div class="firstfail {{ 'again' if not first_fail }}">
+  <b>{{ 'First failure: what to do now' if first_fail else 'Failed again: the previous result also failed' }}</b>
+  <ol>{% for st in steps %}<li>{{ st }}</li>{% endfor %}</ol>
+  {% if user.role != 'viewer' and not s.voided %}
+  <form method="post" action="/sessions/{{ s.id }}/comment" class="repeat-form">
+    <input type="hidden" name="kind" value="repeat">
+    <input type="text" id="repeat-text" name="text" placeholder="What was wrong / what you corrected before repeating" required style="width:60%">
+    <button class="btn primary">Record repeat</button>
+    <div class="chips" data-for="repeat-text">{% for r in reasons.repeat %}<button type="button" class="chip-btn">{{ r }}</button>{% endfor %}</div>
+  </form>{% endif %}
+</div>
+{% endif %}
+
+<div class="row">
+  <div style="flex:1.3">
+    <form method="post" action="/sessions/{{ s.id }}/manual">
+    <div class="tbl"><table>
+      <tr><th>Metric</th><th>Value</th><th>Previous</th><th>Tolerance</th><th>Reference</th><th>Result</th></tr>
+      {% for m in s.measurements %}{% set md = protocol.metrics.get(m.metric_key) if protocol else None %}
+      <tr class="r-{{ m.status }}">
+        <td>{{ md.label if md else m.metric_key }}{% if m.manual %} <span class="muted">(manual)</span>{% endif %}</td>
+        <td>
+          {% if itypes.get(m.metric_key, {}).get('type') == 'passfail' %}{{ 'Pass' if m.value == 1 else ('Fail' if m.value == 0 else '—') }}
+          {% elif m.manual and can('manual_entry') and not s.locked and not s.voided and s.source != 'form' %}
+            <input type="number" step="any" name="{{ m.metric_key }}" value="{{ '' if m.value is none else m.value }}" style="width:90px">
+          {% else %}{{ m.value | fmt(4) }}{% endif %}
+          {{ md.units if md else '' }}
+        </td>
+        <td class="muted">{{ prev_vals.get(m.metric_key) | fmt(4) }}</td>
+        <td class="muted">{{ m.tolerance_text or '' }}</td>
+        <td class="muted">{{ m.reference | fmt(4) }}</td>
+        <td><span class="pill {{ m.status }}">{{ 'to enter' if m.manual and m.value is none else m.status }}</span></td>
+      </tr>
+      {% endfor %}
+    </table></div>
+    {% if s.source == 'form' %}
+      {% set texts = (s.header or {}).get('_form') or {} %}
+      {% if texts %}<dl class="kv" style="margin-top:10px">{% for k, v in texts.items() if v %}<dt>{{ itypes.get(k, {}).get('label', k) }}</dt><dd>{{ v }}</dd>{% endfor %}</dl>{% endif %}
+      <p class="muted">Entered by {{ (s.header or {}).get('PerformedBy', '') }}.
+      {% if can('manual_entry') and not s.locked and not s.voided %}<a class="btn" href="/sessions/{{ s.id }}/form">Edit entries</a>{% endif %}</p>
+    {% elif can('manual_entry') and not s.locked and not s.voided and s.measurements | selectattr('manual') | list %}
+      <p><button class="btn primary">Save manual results</button></p>
+    {% endif %}
+    </form>
+
+    <h2>Review</h2>
+    {% if s.reviewed_at %}
+      <div class="card">Signed off by <b>{{ s.reviewed_by }}</b> on {{ s.reviewed_at | dt }}{% if s.review_comment %}<br>{{ s.review_comment }}{% endif %}</div>
+    {% endif %}
+    {% if can('review_session') and not s.voided %}
+      <form method="post" action="/sessions/{{ s.id }}/review" class="card" style="margin-top:10px">
+        <textarea name="comment" rows="2" placeholder="Comment (optional)">{{ s.review_comment or '' }}</textarea>
+        <p style="margin:8px 0 0"><button class="btn primary">{{ 'Sign again' if s.reviewed_at else 'Sign off this result' }}</button>
+        <span class="muted">as {{ user.display }}. Signing locks the record.</span></p>
+      </form>
+    {% endif %}
+
+    <h2 id="comments">Comments</h2>
+    {% for c in comments %}
+    <div class="comment {{ c.kind }}" id="c{{ c.id }}"><div class="muted" style="font-size:12px">{{ c.author_display }} · {{ c.at | dt }}{% if c.kind == 'repeat' %} · <b>repeat recorded</b>{% endif %}</div>{{ c.text | mentions }}</div>
+    {% else %}<p class="muted">No comments yet.</p>{% endfor %}
+    {% if user.role != 'viewer' %}
+    <form method="post" action="/sessions/{{ s.id }}/comment" class="card" style="margin-top:8px">
+      <textarea id="comment-box" name="text" rows="2" placeholder="Add a comment. Type @username to notify someone (e.g. @physicist)." required></textarea>
+      <p style="margin:6px 0 0"><button class="btn">Add comment</button> <span class="muted" style="font-size:12px">Comments are kept with the record and cannot be edited or deleted. Shortcut: c</span></p>
+    </form>{% endif %}
+
+    <h2>Attachments</h2>
+    {% for d in docs %}<div><a href="/documents/{{ d.id }}/download">{{ d.title }}</a> <span class="muted">{{ DOC_TYPES.get(d.doc_type) }} · {{ d.uploaded_by }} {{ d.uploaded_at | d }}</span></div>
+    {% else %}<p class="muted">None.</p>{% endfor %}
+    {% if events %}<p>{% for ev in events %}Fault logged {{ ev.opened_at | dt }}: {{ ev.description }} — {% if ev.resolved_at %}resolved {{ ev.resolved_at | dt }}: {{ ev.resolution or '' }}{% else %}<b>open</b>{% endif %}<br>{% endfor %}</p>{% endif %}
+    {% if can('documents') and not s.voided %}{% with session_id=s.id, default_type='qc_attachment' %}{% include "_upload_form.html" %}{% endwith %}{% endif %}
+
+    <h2>Actions</h2>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      {% if can('physics') %}
+      {% if not s.locked and not s.voided %}<form class="inline" method="post" action="/sessions/{{ s.id }}/reanalyse"><button class="btn">Re-run analysis</button></form>{% endif %}
+      {% if not s.voided %}<form class="inline" method="post" action="/sessions/{{ s.id }}/baseline"><button class="btn">Set as baseline</button></form>{% endif %}
+      {% if not s.voided %}<form class="inline" method="post" action="/sessions/{{ s.id }}/void">
+        <input type="text" id="void-reason" name="reason" placeholder="Reason to void (e.g. wrong phantom, repeat scan)" required style="width:300px">
+        <button class="btn danger">Void</button>
+        <div class="chips" data-for="void-reason">{% for r in reasons.void %}<button type="button" class="chip-btn">{{ r }}</button>{% endfor %}</div></form>{% endif %}
+      {% endif %}
+    </div>
+    {% if can('service_log') and s.status in ('fail', 'error') and not s.voided %}
+    <form method="post" action="/sessions/{{ s.id }}/escalate" class="card" style="margin-top:12px">
+      <b>Escalate to Biomed / vendor</b> {% if s.escalated_at %}<span class="muted">(sent {{ s.escalated_at | dt }})</span>{% endif %}
+      <button class="btn">{{ 'Send again' if s.escalated_at else 'E-mail failure details' }}</button>
+      <span class="muted" style="font-size:12px">to the contact on the equipment page</span></form>
+    {% endif %}
+    {% if can('service_log') %}
+    <form method="post" action="/service" class="card" style="margin-top:12px">
+      <input type="hidden" name="scanner_id" value="{{ s.scanner_id }}"><input type="hidden" name="session_id" value="{{ s.id }}">
+      <b>Log a fault for this result</b><br>
+      <input type="text" id="fault-desc" name="description" placeholder="Describe the problem / who was called" style="width:75%" required>
+      <button class="btn">Log fault</button>
+      <div class="chips" data-for="fault-desc">{% for r in reasons.fault %}<button type="button" class="chip-btn">{{ r }}</button>{% endfor %}</div>
+    </form>
+    {% endif %}
+  </div>
+  <div>
+    {% set overlays = (s.header or {}).get('_overlays') or ([{'file': s.overlay_file, 'title': 'Analysis'}] if s.overlay_file else []) %}
+    {% for o in overlays %}
+      <h2 style="margin-top:{{ '0' if loop.first else '20px' }}">{{ o.title }}</h2>
+      <img class="overlay" src="/overlays/{{ o.file }}" alt="{{ o.title }}">
+    {% endfor %}
+    {% if s.roles %}<p class="muted">Images used: {% for r, n in s.roles.items() %}{{ r }} ({{ n }}){% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+    {% if protocol and protocol.kind == 'image' and protocol.analysis == 'ct_phantom' and (protocol.params or {}).get('phantom', 'acr') == 'acr' and can('physics') %}
+    <div class="card" style="margin-top:14px">
+      <b>ACR water insert position</b>
+      <p class="muted" style="margin:4px 0 8px">ACR scores the water insert in module 1. Give its centre in mm from the phantom centre, as seen on the module 1 overlay (down and right are positive). Saved for this protocol, then this result is re-analysed.
+      Current: {{ (protocol.params or {}).get('acr_water_insert_mm') or 'not set (module 1 background used as a surrogate)' }}.</p>
+      <form method="post" action="/sessions/{{ s.id }}/water-insert">
+        <input type="number" step="0.5" name="down_mm" placeholder="down, mm" required style="width:110px">
+        <input type="number" step="0.5" name="right_mm" placeholder="right, mm" required style="width:110px">
+        <button class="btn">Save and re-analyse</button>
+      </form>
+    </div>
+    {% endif %}
+    {% if protocol and protocol.kind == 'image' and vstatus is not none %}
+    <div class="card" style="margin-top:14px">
+      <b>Validation on this scanner</b>
+      {% if vstatus.signoff %}<span class="pill pass">validated</span> <span class="muted">by {{ vstatus.signoff.by }}, {{ vstatus.signoff.at | d }}</span>
+      {% else %}<span class="pill warn">not yet validated</span> <span class="muted">{{ vstatus.sessions }} of {{ min_sessions }} recommended sessions compared</span>{% endif %}
+      · <a href="/validation/{{ s.scanner_id }}/{{ s.protocol_id }}">details</a>
+      {% if can('physics') and not s.voided %}
+      <form method="post" action="/sessions/{{ s.id }}/validate" style="margin-top:8px">
+        <p class="muted" style="margin:0 0 6px">Enter your own manual measurements on these images (blank = not compared).</p>
+        <table>
+          <tr><th>Measurement</th><th>Automated</th><th>Your manual value</th></tr>
+          {% for m in s.measurements if protocol.metrics.get(m.metric_key) and not protocol.metrics[m.metric_key].manual and m.value is not none %}
+          <tr><td>{{ protocol.metrics[m.metric_key].label }}</td><td>{{ m.value | fmt(4) }} {{ protocol.metrics[m.metric_key].units }}</td>
+            <td><input type="number" step="any" name="v_{{ m.metric_key }}" style="width:120px"></td></tr>
+          {% endfor %}
+        </table>
+        <label style="display:block;margin:8px 0"><input type="checkbox" name="overlay_ok" value="1"> ROIs on the overlay are on the right structures</label>
+        <input type="text" name="note" placeholder="Note (tool used, e.g. ImageJ / PACS ROI)" style="width:100%;margin-bottom:6px">
+        <button class="btn primary">Save comparison</button>
+      </form>
+      {% endif %}
+    </div>
+    {% endif %}
+    <h2>Audit trail</h2>
+    <div class="tbl"><table>
+      <tr><th>When</th><th>Who</th><th>What</th></tr>
+      <tr><td>{{ s.received_at | dt }}</td><td>system</td><td>Received via {{ s.source }} and analysed ({{ s.analysis_version }})</td></tr>
+      {% for a in trail %}<tr><td>{{ a.at | dt }}</td><td>{{ a.user }}</td><td>{{ a.action.replace('_', ' ') }}{% if a.detail %}: {{ a.detail }}{% endif %}{% if a.reason %}<br><span class="muted">Reason: {{ a.reason }}</span>{% endif %}</td></tr>{% endfor %}
+    </table></div>
+    {% if s.source != 'form' %}<h2>DICOM header</h2>{% endif %}
+    <dl class="kv">{% for k, v in (s.header or {}).items() if not k.startswith('_') and s.source != 'form' %}<dt>{{ k }}</dt><dd>{{ v }}</dd>{% endfor %}</dl>
+  </div>
+</div>
+{% endblock %}

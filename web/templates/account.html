@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}My account{% endblock %}
+{% block content %}
+<div class="card" style="max-width:480px">
+  <h1>{{ user.display }}</h1>
+  <p class="muted">{{ user.username }} · {{ ROLE_LABELS[user.role] }}</p>
+  {% if force or user.must_change_password %}<div class="flash">Please set a new password before continuing.</div>{% endif %}
+  {% if msg %}<div class="flash">{{ msg }}</div>{% endif %}
+  {% if error %}<div class="flash err">{{ error }}</div>{% endif %}
+  <h2>Change password</h2>
+  <form method="post" action="/account">
+    <p><input type="password" name="current" placeholder="Current password" required style="width:100%"></p>
+    <p><input type="password" name="new" placeholder="New password (10+ characters, not only letters)" required style="width:100%"></p>
+    <p><input type="password" name="again" placeholder="New password again" required style="width:100%"></p>
+    <button class="btn primary">Change password</button>
+  </form>
+  <h2>Alerts</h2>
+  <p><a class="btn" href="/account/alerts">Alert settings</a> <span class="muted">what is e-mailed to you, daily digest time and quiet hours</span></p>
+</div>
+{% endblock %}

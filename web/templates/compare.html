@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Compare machines{% endblock %}
+{% block head %}<script src="/static/chart.umd.min.js"></script>{% endblock %}
+{% block content %}
+<h1>Compare machines</h1>
+{% if request.query_params.get("msg") %}<div class="flash">{{ request.query_params.get("msg") }}. <a href="/">Open dashboard</a></div>{% endif %}
+<p class="muted">The same measurement on every machine that runs the same analysis or test, on one chart. "Difference from own normal" subtracts each machine's control-limit mean so drifts line up.</p>
+<form method="get" class="card noprint" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px">
+  <select name="metric" style="max-width:520px">{% for k, g in groups.items() %}<option value="{{ k }}" {{ 'selected' if k == metric }}>{{ g.label }} — {{ g.series | length }} machines</option>{% endfor %}</select>
+  <select name="days">{% for d in [30, 90, 180, 365, 730] %}<option value="{{ d }}" {{ 'selected' if d == days }}>{{ d }} days</option>{% endfor %}</select>
+  <select name="site"><option value="">All sites</option>{% for s in sites() %}<option {{ 'selected' if s == site }}>{{ s }}</option>{% endfor %}</select>
+  <label><input type="checkbox" id="norm" value="1"> difference from own normal</label>
+  <button class="btn">Show</button>
+</form>
+{% if not groups %}<p class="muted">No measurement is shared by two or more machines yet.</p>{% else %}
+<div class="chart-card"><h3 id="cmp-title"></h3><div class="tol" id="cmp-tol"></div><canvas id="cmp" height="110"
+  data-metric="{{ metric }}" data-days="{{ days }}" data-site="{{ site }}"></canvas>
+  <form method="post" action="/dashboard/pin" class="pinform"><input type="hidden" name="kind" value="compare">
+    <input type="hidden" name="metric" value="{{ metric }}"><input type="hidden" name="back" value="/compare?metric={{ metric | urlencode }}">
+    <button class="btn small">Pin this comparison to my dashboard</button></form></div>
+<h2>Summary</h2>
+<div class="tbl"><table id="cmp-table"><tr><th>Machine</th><th>Site</th><th>Test</th><th>Results</th><th>Mean</th><th>SD</th></tr></table></div>
+{% endif %}
+<script src="/static/compare.js"></script>
+{% endblock %}

@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Accreditation packet – {{ e.name }}</title>
+<style>
+  body { font:12px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:#111; margin:24px; }
+  h1 { font-size:20px; margin:0; } h2 { font-size:14px; margin:18px 0 6px; border-bottom:1px solid #999; padding-bottom:2px; }
+  table { width:100%; border-collapse:collapse; } th, td { border:1px solid #bbb; padding:4px 6px; text-align:left; vertical-align:top; }
+  th { background:#f0f0f0; font-size:11px; } .muted { color:#666; } a { color:inherit; }
+  .bad { color:#b00; font-weight:700; } .ok { color:#176b38; font-weight:700; } .warn { color:#a66b00; font-weight:700; }
+  .meta { display:flex; justify-content:space-between; margin:6px 0 4px; }
+  .toolbar { margin-bottom:14px; } @media print { .toolbar { display:none; } body { margin:0; } tr { page-break-inside:avoid; } }
+</style></head>
+<body>
+{% if not in_zip %}<div class="toolbar"><button id="print-btn">Print / Save as PDF</button>
+  <a href="/equipment/{{ e.id }}/packet.zip?months={{ months }}">Download packet with all files (.zip)</a> ·
+  {% for m in [12, 24, 36] %}<a href="?months={{ m }}">{{ m }} months</a>{% if not loop.last %} / {% endif %}{% endfor %} ·
+  <a href="/equipment/{{ e.id }}">← back</a></div>{% endif %}
+<h1>{{ cfg.site_name }}: Accreditation / inspection packet</h1>
+<div class="meta"><div><b>{{ e.name }}</b> · {{ e.site }}{% if e.location %}, {{ e.location }}{% endif %}<br>
+  {{ e.manufacturer or '' }} {{ e.model or '' }}{% if e.serial %} · S/N {{ e.serial }}{% endif %}{% if e.install_date %} · installed {{ e.install_date | d }}{% endif %}<br>
+  Period covered: {{ start | d }} to {{ end | d }} ({{ months }} months)</div>
+  <div style="text-align:right">Generated {{ generated | dt }} by {{ user.display }}<br>
+  Accreditation expires: <b class="{{ 'bad' if e.accreditation_expires and e.accreditation_expires < end else '' }}">{{ e.accreditation_expires | d }}</b><br>
+  Last annual physicist survey: <b class="{{ 'bad' if survey_overdue else 'ok' }}">{{ last_survey | d if last_survey else 'none on file' }}</b>{% if survey_overdue %} (overdue){% endif %}<br>
+  Service: {{ e.service_vendor or '—' }}{% if e.contract_expires %}, contract to {{ e.contract_expires | d }}{% endif %}</div></div>
+
+<h2>1. QC performed, by month</h2>
+<table><tr><th>Month</th>{% for p in monthly[0].comp.protocols %}<th>{{ p.name }} <span class="muted">({{ p.frequency }})</span></th>{% endfor %}<th>Signed off</th></tr>
+{% for m in monthly %}<tr><td>{{ period_label('month', m.start) }}</td>
+  {% for p in m.comp.protocols %}<td>{% if p.expected %}<span class="{{ 'ok' if not p.missed else 'bad' }}">{{ p.performed }}/{{ p.expected }}</span>{% else %}<span class="muted">{{ p.n_sessions or '–' }}</span>{% endif %}
+    {% if p.counts.fail or p.counts.error %} <span class="bad">{{ p.counts.fail + p.counts.error }} fail</span>{% endif %}{% if p.counts.warn %} <span class="warn">{{ p.counts.warn }} warn</span>{% endif %}</td>{% endfor %}
+  <td>{{ m.signed | join(', ') or '—' }}</td></tr>{% endfor %}
+</table>
+<p class="muted">performed / expected for tests that were due; a long-interval test (quarterly, annual) is counted in the month its interval ended.</p>
+
+<h2>2. Failures and corrective action</h2>
+<p>{{ ca.n }} failures · {{ ca.open }} open · median time to fix {{ (ca.median_hours | round(1) ~ ' h') if ca.median_hours is not none else '—' }} · {{ ca.within_24h }} fixed within 24 h</p>
+<table><tr><th>Failed</th><th>Test</th><th>Action</th><th>Fixed</th><th>Hours</th></tr>
+{% for r in ca.rows %}<tr><td>{{ r.session.when | dt }} (#{{ r.session.id }})</td><td>{{ cfg.protocols[r.session.protocol_id].name if r.session.protocol_id in cfg.protocols else r.session.protocol_id }}</td>
+  <td>{{ r.action or '' }}</td><td>{% if r.closed_at %}{{ r.closed_at | dt }} – {{ r.how }}{% else %}<span class="bad">OPEN</span>{% endif %}</td><td>{{ (r.hours | round(1)) if r.hours is not none else '' }}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">No failures.</td></tr>{% endfor %}</table>
+
+<h2>3. Period sign-offs</h2>
+<table><tr><th>Period</th><th>Role</th><th>Signed by</th><th>When</th><th>Status</th></tr>
+{% for r in reviews %}<tr><td>{{ r.period_type }} {{ period_label(r.period_type, r.period_start) }}</td><td>{{ r.signer_role }}</td><td>{{ r.signer_display }}</td><td>{{ r.signed_at | dt }}</td>
+  <td>{% if r.invalidated_at %}<span class="warn">needs re-signing</span>{% else %}<span class="ok">valid</span> <span class="muted">{{ r.content_hash[:12] }}</span>{% endif %}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">None.</td></tr>{% endfor %}</table>
+
+<h2>4. Documents on file</h2>
+<table><tr><th>Type</th><th>Title</th><th>Dated</th><th>Expires</th><th>SHA-256</th></tr>
+{% for d in docs %}<tr><td>{{ DOC_TYPES.get(d.doc_type, d.doc_type) }}</td><td>{% if in_zip %}{{ d.title }} <span class="muted">({{ d.filename }})</span>{% else %}<a href="/documents/{{ d.id }}/download">{{ d.title }}</a>{% endif %}</td>
+  <td>{{ d.doc_date | d }}</td><td>{{ d.expires | d }}</td><td class="muted">{{ d.sha256[:16] }}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">No documents uploaded.</td></tr>{% endfor %}</table>
+
+<h2>5. Service and fault log</h2>
+<table><tr><th>Opened</th><th>Type</th><th>Description</th><th>Resolved</th></tr>
+{% for ev in events %}<tr><td>{{ ev.opened_at | dt }}</td><td>{{ ev.kind }}</td><td>{{ ev.description }}</td><td>{% if ev.resolved_at %}{{ ev.resolved_at | dt }} – {{ ev.resolution or '' }}{% else %}<span class="bad">open</span>{% endif %}</td></tr>
+{% else %}<tr><td colspan="4" class="muted">None.</td></tr>{% endfor %}</table>
+<p class="muted" style="margin-top:16px">Monthly QC records with every measurement, tolerance, signature and audit entry are available from Reviews &amp; reports for each month.</p>
+{% if not in_zip %}<script src="/static/print.js"></script>{% endif %}
+</body></html>

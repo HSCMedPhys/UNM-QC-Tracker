@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}{{ e.name }}{% endblock %}
+{% block content %}
+<p class="muted"><a href="/probes">← Probes</a></p>
+<h1>{{ e.name }} <span class="muted" style="font-size:15px">{{ e.location or '' }}</span></h1>
+<p class="muted">{{ e.model or '' }} · S/N {{ e.serial or '—' }} · label {{ e.barcode or '' }} · {{ 'endocavity: high-level disinfection required' if e.intracavitary else 'surface probe' }} ·
+  <a href="/scanners/{{ e.id }}">transducer check results</a> · <a href="/equipment/{{ e.id }}">edit</a></p>
+<div class="row"><div>
+{% if can('manual_entry') %}
+<form method="post" action="/probes/{{ e.id }}/hld" class="card" id="hld"><h2 style="margin-top:0">Log high-level disinfection</h2>
+  <div class="formitem"><div class="lbl">Method</div><select name="method">{% for m in methods %}<option>{{ m }}</option>{% endfor %}</select></div>
+  <div class="formitem"><div class="lbl">Chemical indicator / test strip</div><span class="seg"><input type="radio" id="ip" name="indicator" value="pass" checked><label class="p" for="ip">Pass</label><input type="radio" id="if" name="indicator" value="fail"><label class="f" for="if">Fail</label></span></div>
+  <div class="formitem"><div class="lbl">Cycle number / solution lot</div><input type="text" name="cycle_id"></div>
+  <div class="formitem"><div class="lbl">Contact time (min) / temperature (°C)<div class="help">for soaks</div></div><span><input type="number" step="any" name="exposure_min" style="width:90px"> <input type="number" step="any" name="temperature_c" style="width:90px"></span></div>
+  <div class="formitem"><div class="lbl">Accession of the exam (optional, no patient names)</div><input type="text" name="accession"></div>
+  <div class="formitem"><div class="lbl">Notes</div><input type="text" name="notes"></div>
+  <input type="hidden" name="next" value="scan"><p><button class="btn primary" style="padding:12px 26px">Log and scan next</button></p></form>{% endif %}
+</div><div>
+<h2 style="margin-top:0">Disinfection log <span class="muted">(last {{ days }} days)</span> <a class="btn small" href="/probes/{{ e.id }}/hld.csv">CSV (all)</a></h2>
+<div class="tbl"><table><tr><th>When</th><th>Method</th><th>Cycle / lot</th><th>Indicator</th><th>Time / temp</th><th>By</th></tr>
+{% for x in log %}<tr class="{{ 'r-fail' if not x.indicator_pass }}"><td>{{ x.at | dt }}</td><td>{{ x.method }}</td><td>{{ x.cycle_id or '' }}</td><td>{{ 'pass' if x.indicator_pass else 'FAIL' }}</td>
+  <td>{{ x.exposure_min or '' }}{{ ' min' if x.exposure_min }} {{ x.temperature_c or '' }}{{ ' °C' if x.temperature_c }}</td><td>{{ x.operator }}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">Nothing logged.</td></tr>{% endfor %}</table></div>
+</div></div>
+{% endblock %}

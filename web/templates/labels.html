@@ -1,0 +1,11 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>{{ title }}</title>
+<style>
+ body { font:12px system-ui, sans-serif; margin:12px; }
+ .sheet { display:grid; grid-template-columns:repeat(3, 2.6in); gap:10px; }
+ .label { border:1px dashed #bbb; padding:6px; text-align:center; break-inside:avoid; }
+ .label svg { max-width:100%; height:auto; } .l1 { font-weight:600; } .toolbar { margin-bottom:10px; }
+ @media print { .toolbar { display:none; } .label { border:none; } }
+</style></head><body>
+<div class="toolbar"><button id="print-btn">Print labels</button> <span>{{ items | length }} labels. Print on label stock and attach; scan with any USB barcode scanner.</span></div>
+<div class="sheet">{% for it in items %}<div class="label">{{ barcode_svg(it.code, 1.6, 46) | safe }}<div class="l1">{{ it.line1 }}</div><div>{{ it.line2 }}</div></div>{% endfor %}</div>
+<script src="/static/print.js"></script></body></html>

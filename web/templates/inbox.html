@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Unassigned series{% endblock %}
+{% block content %}
+<h1>Unassigned series</h1>
+<p class="muted">Images that arrived but did not match any scanner or protocol rule. Assign them once, then fix the match rules in the config so it does not happen again.</p>
+<div class="tbl"><table>
+  <tr><th>Received</th><th>Station / modality</th><th>Series description</th><th>Images</th><th>Why</th><th></th></tr>
+  {% for i in items %}
+  <tr>
+    <td>{{ i.received_at | dt }}</td>
+    <td>{{ (i.tags or {}).get('StationName', '?') }} / {{ (i.tags or {}).get('Modality', '?') }}<br>
+        <span class="muted">{{ (i.tags or {}).get('Manufacturer', '') }} {{ (i.tags or {}).get('ManufacturerModelName', '') }}</span></td>
+    <td>{{ (i.tags or {}).get('SeriesDescription', '') }}</td>
+    <td>{{ i.n_images }}</td>
+    <td class="muted">{{ i.reason }}</td>
+    <td style="white-space:nowrap">
+      {% if can('physics') %}
+      <form class="inline" method="post" action="/inbox/{{ i.id }}/assign">
+        <select name="target">
+          {% for s in cfg.scanners.values() %}{% for pid in s.protocols %}
+          <option value="{{ s.id }}|{{ pid }}">{{ s.name }} – {{ cfg.protocols[pid].name }}</option>
+          {% endfor %}{% endfor %}
+        </select>
+        <button class="btn primary">Assign</button>
+      </form>
+      <form class="inline" method="post" action="/inbox/{{ i.id }}/dismiss"><button class="btn">Dismiss</button></form>
+      {% endif %}
+    </td>
+  </tr>
+  {% else %}<tr><td colspan="6" class="muted">Nothing unassigned.</td></tr>{% endfor %}
+</table></div>
+{% endblock %}

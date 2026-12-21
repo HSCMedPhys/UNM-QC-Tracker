@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Notifications{% endblock %}
+{% block content %}
+<h1>Notifications</h1>
+<p class="muted">Things that need your attention. <a href="/account/alerts">Alert settings</a> decide which are e-mailed (right away or in a daily digest) and your quiet hours.</p>
+<nav class="sub"><a href="?show=all" class="{{ 'on' if show == 'all' }}">All</a> <a href="?show=unread">Unread only</a>
+  {% if notif_count %}<form class="inline" method="post" action="/notifications/read"><button class="btn small">Mark all read</button></form>{% endif %}</nav>
+<div class="tbl"><table>
+  <tr><th>When</th><th>Type</th><th>What</th><th>E-mail</th></tr>
+  {% for n in items %}
+  <tr data-href="/notifications/{{ n.id }}/open" style="{{ 'font-weight:600' if not n.read_at }}">
+    <td>{{ n.created_at | dt }}</td>
+    <td><span class="pill {{ {'fail': 'fail', 'warn': 'warn', 'mention': 'info', 'missed': 'overdue', 'signoff': 'pending'}.get(n.kind, 'info') }}">{{ n.kind }}</span></td>
+    <td><a href="/notifications/{{ n.id }}/open">{{ n.text }}</a></td>
+    <td class="muted">{% if n.emailed_at %}sent {{ n.emailed_at | dt }}{% elif n.delivery == 'none' %}app only{% else %}{{ n.delivery }}{% endif %}</td>
+  </tr>
+  {% else %}<tr><td colspan="4" class="muted">Nothing here.</td></tr>{% endfor %}
+</table></div>
+{% endblock %}

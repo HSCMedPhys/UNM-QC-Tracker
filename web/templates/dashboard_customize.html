@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block title %}Customize dashboard{% endblock %}
+{% block content %}
+<h1>Customize my dashboard</h1>
+<p class="muted">These settings are yours alone and are stored on this server. Make several views (for example one for CT and one for
+  IR / fluoroscopy) and switch between them with the tabs on the dashboard. "Everything" on the dashboard always shows every machine.</p>
+{% if msg %}<div class="flash">{{ msg }}. <a href="/?view={{ i }}">Open this view</a></div>{% endif %}
+
+<div class="views">
+  {% for v in prefs.views %}<a class="view {{ 'on' if loop.index0 == i }}" href="/dashboard/customize?view={{ loop.index0 }}">{{ v.name }}</a>{% endfor %}
+  <a class="btn small" href="#new">+ New view</a>
+</div>
+
+<form method="post" action="/dashboard/customize" class="card cust" style="margin-bottom:16px">
+  <input type="hidden" name="view" value="{{ i }}">
+  <h2 style="margin-top:0">View: <input name="name" value="{{ view.name }}" maxlength="40" style="font-size:16px"></h2>
+
+  <h3>What this view covers</h3>
+  <p class="muted" style="margin:0 0 6px">Choose modalities, or pick individual machines (machines win if both are set). Leave both empty for everything.</p>
+  <div class="checks"><b>Modalities:</b>
+    {% for m in mods %}<label><input type="checkbox" name="modalities" value="{{ m }}" {{ 'checked' if m in view.modalities }}> {{ MODALITIES.get(m, m) }}</label>{% endfor %}</div>
+  <details {{ 'open' if view.scanners }} style="margin-top:6px"><summary>Pick individual machines{% if view.scanners %} ({{ view.scanners | length }} chosen){% endif %}</summary>
+    <div class="checks">{% for s in scanners %}<label><input type="checkbox" name="scanners" value="{{ s.id }}" {{ 'checked' if s.id in view.scanners }}>
+      {{ s.name }} <span class="muted">{{ s.modality }} · {{ s.site }}</span></label>{% endfor %}</div></details>
+
+  <h3>Panels</h3>
+  <p class="muted" style="margin:0 0 6px">Tick the panels to show and number them in the order you want (lowest first).</p>
+  <table style="max-width:760px"><tr><th>Show</th><th>Order</th><th>Panel</th></tr>
+    {% for k, on in view.panels %}<tr><td><input type="checkbox" name="show_{{ k }}" value="1" {{ 'checked' if on }}></td>
+      <td><input class="order" type="number" name="order_{{ k }}" value="{{ loop.index }}" min="1" max="99"></td>
+      <td><b>{{ panels[k][0] }}</b><br><span class="muted">{{ panels[k][1] }}</span></td></tr>{% endfor %}
+  </table>
+
+  <h3>Display</h3>
+  <label>Chart period <select name="days">{% for d in days_options %}<option value="{{ d }}" {{ 'selected' if d == view.days }}>{{ d }} days</option>{% endfor %}</select></label>
+  &nbsp; <label>Machines as <select name="machines"><option value="cards" {{ 'selected' if view.machines == 'cards' }}>cards</option>
+    <option value="compact" {{ 'selected' if view.machines == 'compact' }}>a compact table</option></select></label>
+  <p><button class="btn primary">Save view</button> <a href="/?view={{ i }}">Back to dashboard</a></p>
+</form>
+
+<div class="card" id="tiles" style="margin-bottom:16px">
+  <h2 style="margin-top:0">My tiles in "{{ view.name }}" <span class="muted">({{ view.tiles | length }} of {{ MAX_TILES }})</span></h2>
+  <div class="tbl"><table>
+    {% for t in view.tiles %}<tr><td>{{ loop.index }}</td><td><b>{{ tile_title(t) }}</b><br>
+      <span class="muted">{{ (stat_kinds.get(t.kind) or chart_kinds.get(t.kind)) }} · last {{ t.days }} days ·
+      {% if t.scanners %}{{ t.scanners | length }} chosen machine(s){% elif t.modalities %}{{ t.modalities | join(', ') }}{% else %}machines in this view{% endif %}{% if t.size == 'wide' %} · wide{% endif %}</span></td>
+      <td style="white-space:nowrap"><form method="post" action="/dashboard/tiles/{{ i }}/{{ loop.index0 }}" class="inline">
+        <button class="btn small" name="action" value="up" {{ 'disabled' if loop.first }}>↑</button>
+        <button class="btn small" name="action" value="down" {{ 'disabled' if loop.last }}>↓</button>
+        <button class="btn small" name="action" value="size">{{ 'Normal width' if t.size == 'wide' else 'Make wide' }}</button>
+        <button class="btn small" name="action" value="remove">Remove</button></form></td></tr>
+    {% else %}<tr><td class="muted">No tiles yet. Build one below.</td></tr>{% endfor %}
+  </table></div>
+  {% if view.tiles | length < MAX_TILES %}
+  <form method="post" action="/dashboard/tiles/new" class="tilebuilder" style="margin-top:12px">
+    <input type="hidden" name="view" value="{{ i }}">
+    <h3 style="margin:0 0 6px">Build a tile</h3>
+    <div class="tb-row"><label>Type<br><select name="kind" id="tb-kind" required>
+      <optgroup label="Number tiles">{% for k, lab in stat_kinds.items() %}<option value="{{ k }}">{{ lab }}</option>{% endfor %}</optgroup>
+      <optgroup label="Charts">{% for k, lab in chart_kinds.items() %}<option value="{{ k }}" {{ 'selected' if k == 'status_bar' }}>{{ lab }}</option>{% endfor %}</optgroup>
+    </select></label>
+    <label>Title (optional)<br><input name="title" maxlength="60" placeholder="e.g. CT failures this quarter"></label></div>
+    <div class="tb-row">
+      <label data-for="results">Count which results<br><select name="status"><option value="fail">Fail / error</option><option value="warn">Warning</option>
+        <option value="pass">Pass</option><option value="all">All</option></select></label>
+      <label data-for="latest measurement_trend histogram">Measurement<br><select name="metric" style="max-width:420px">
+        <option value="">— choose —</option>{% for k, lab in metric_choices.items() %}<option value="{{ k }}">{{ lab }}</option>{% endfor %}</select></label>
+      <label>Period<br><select name="days">{% for d, lab in [(7, '7 days'), (30, '30 days'), (90, '90 days'), (180, '180 days'), (365, '1 year'), (730, '2 years')] %}
+        <option value="{{ d }}" {{ 'selected' if d == 90 }}>{{ lab }}</option>{% endfor %}</select></label>
+      <label>Width<br><select name="size"><option value="normal">Normal</option><option value="wide">Wide</option></select></label>
+    </div>
+    <div class="checks"><b>Machines:</b> <span class="muted">leave empty to use this view's machines, or narrow it:</span><br>
+      {% for m in mods %}<label><input type="checkbox" name="t_modalities" value="{{ m }}"> {{ MODALITIES.get(m, m) }}</label>{% endfor %}</div>
+    <details><summary>Pick individual machines</summary><div class="checks">{% for s in scanners %}<label><input type="checkbox" name="t_scanners" value="{{ s.id }}">
+      {{ s.name }} <span class="muted">{{ s.modality }}</span></label>{% endfor %}</div></details>
+    <p><button class="btn primary">Add tile</button></p>
+  </form>
+  <script src="/static/tilebuilder.js"></script>
+  {% endif %}
+</div>
+
+<div class="card" id="pins" style="margin-bottom:16px">
+  <h2 style="margin-top:0">Pinned charts in "{{ view.name }}" <span class="muted">({{ view.pinned | length }} of {{ MAX_PINS }})</span></h2>
+  <div class="tbl"><table>
+    {% for pn in view.pinned %}<tr><td>{{ loop.index }}</td><td>
+      {% if pn.kind == 'trend' %}{% set s = cfg.scanners.get(pn.scanner) %}{% set p = cfg.protocols.get(pn.protocol) %}
+        Trend · <b>{{ s.name if s else pn.scanner }}</b> · {{ p.metrics[pn.metric].label if p and pn.metric in p.metrics else pn.metric }} <span class="muted">{{ p.name if p else '' }}</span>
+      {% else %}Compare across machines · <b>{{ comparable[pn.metric].label if pn.metric in comparable else pn.metric }}</b>{% endif %}</td>
+      <td style="white-space:nowrap">{% set n = loop.index0 %}
+        <form method="post" action="/dashboard/pins/{{ i }}/{{ n }}" class="inline"><button class="btn small" name="action" value="up" {{ 'disabled' if loop.first }}>↑</button>
+          <button class="btn small" name="action" value="down" {{ 'disabled' if loop.last }}>↓</button>
+          <button class="btn small" name="action" value="remove">Remove</button></form></td></tr>
+    {% else %}<tr><td class="muted">Nothing pinned. Add one below, or use "Pin to dashboard" under any chart on a machine page.</td></tr>{% endfor %}
+  </table></div>
+  {% if view.pinned | length < MAX_PINS %}
+  <form method="post" action="/dashboard/pin" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px">
+    <input type="hidden" name="view" value="{{ i }}"><input type="hidden" name="kind" value="trend">
+    <input type="hidden" name="back" value="/dashboard/customize?view={{ i }}#pins">
+    <b>Add a trend:</b>
+    <select name="pick" id="pick-trend" style="max-width:520px" required>{% for t in trends %}<option value="{{ t.scanner.id }}|{{ t.protocol.id }}|{{ t.key }}">{{ t.scanner.name }} · {{ t.metric.label }} ({{ t.protocol.name }})</option>{% endfor %}</select>
+    <button class="btn">Pin</button></form>
+  {% if comparable %}
+  <form method="post" action="/dashboard/pin" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
+    <input type="hidden" name="view" value="{{ i }}"><input type="hidden" name="kind" value="compare">
+    <input type="hidden" name="back" value="/dashboard/customize?view={{ i }}#pins">
+    <b>Add a comparison:</b>
+    <select name="metric" style="max-width:520px">{% for k, g in comparable.items() %}<option value="{{ k }}">{{ g.label }} — {{ g.scanners | length }} machines</option>{% endfor %}</select>
+    <button class="btn">Pin</button></form>
+  {% endif %}
+  {% endif %}
+</div>
+
+<div class="row">
+<form method="post" action="/dashboard/views/{{ i }}/preset" class="card" style="margin-bottom:16px">
+  <h2 style="margin-top:0">Start this view from a preset</h2>
+  <p class="muted">Replaces what the view covers and its panels. Pinned charts are kept.</p>
+  <select name="preset">{% for k, p in presets.items() %}<option value="{{ k }}">{{ p.label }}</option>{% endfor %}</select>
+  <button class="btn">Apply</button>
+</form>
+{% if prefs.views | length < MAX_VIEWS %}
+<form method="post" action="/dashboard/views/new" class="card" id="new" style="margin-bottom:16px">
+  <h2 style="margin-top:0">New view</h2>
+  <label>Name <input name="name" maxlength="40" placeholder="e.g. CT"></label>
+  <label>Start from <select name="preset">{% for k, p in presets.items() %}<option value="{{ k }}">{{ p.label }}</option>{% endfor %}</select></label>
+  <button class="btn primary">Add view</button>
+  <p class="muted">Modality presets start with a few pinned trend charts for each machine, which you can remove.</p>
+</form>
+{% endif %}
+</div>
+{% if prefs.views | length > 1 %}
+<form method="post" action="/dashboard/views/{{ i }}/delete"><button class="btn small">Delete the "{{ view.name }}" view</button></form>
+{% endif %}
+{% endblock %}

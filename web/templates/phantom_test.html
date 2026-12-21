@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Test {{ d.name }}{% endblock %}
+{% block content %}
+<p class="muted"><a href="/phantoms/{{ d.id }}">← {{ d.name }}</a></p>
+<h1>Test: {{ d.name }} <span class="muted">v{{ d.version }}</span></h1>
+<p class="muted">Saved design run on the {{ src }}. Nothing is recorded; this is only a check.
+  {% if angle is not none and angle | abs >= 0.5 %}The phantom was rotated {{ '%+.1f' | format(angle) }}° from the reference.{% endif %}</p>
+{% if error %}<div class="flash err">{{ error }}</div>{% else %}
+<div style="display:grid;grid-template-columns:minmax(300px,560px) 1fr;gap:18px;align-items:start">
+  <div class="card"><img src="/phantoms/{{ d.id }}/test.png?v={{ stamp }}" alt="ROIs placed by the analysis" style="width:100%;display:block"></div>
+  <div>
+    <div class="tbl"><table>
+      <tr><th>Measurement</th><th>Value</th><th>Limits</th><th>Result</th></tr>
+      {% for r in rows %}<tr><td>{{ r.label }}</td><td>{{ '%.2f' | format(r.value) if r.value is not none else '—' }} {{ r.units }}</td>
+        <td class="muted">{{ r.limits or 'not scored' }}</td><td><span class="pill {{ r.status }}">{{ r.status }}</span></td></tr>
+      {% else %}<tr><td colspan="4" class="muted">No measurements defined.</td></tr>{% endfor %}
+    </table></div>
+    {% if tool_out %}<h2>All tool results</h2>
+    <div class="tbl"><table><tr><th>Tool</th><th>Results</th></tr>
+    {% for k, outs in tool_out.items() %}<tr><td>{{ tool_labels.get(k, k) }}</td>
+      <td style="font-size:13px">{% for o, v in outs.items() %}{{ o }} = {{ '%.3g' | format(v) if v is not none else '—' }}{% if not loop.last %} · {% endif %}{% else %}<span class="muted">no result (see notes)</span>{% endfor %}</td></tr>{% endfor %}
+    </table></div>{% endif %}
+    {% if notes %}<p class="muted">{% for n in notes %}{{ n }}<br>{% endfor %}</p>{% endif %}
+    <p class="muted" style="font-size:13px">Check that every ROI sits where it should. If an insert ROI lands on an edge, make it smaller,
+      turn on re-centring, or widen its search margin. Test on a few stored scans before you assign the phantom to machines.</p>
+  </div>
+</div>{% endif %}
+{% endblock %}

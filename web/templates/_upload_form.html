@@ -1,0 +1,15 @@
+<form method="post" action="/documents" enctype="multipart/form-data" class="card" style="margin-top:10px">
+  <b>Attach a file</b>
+  {% if equipment_id %}<input type="hidden" name="equipment_id" value="{{ equipment_id }}">{% endif %}
+  {% if session_id %}<input type="hidden" name="session_id" value="{{ session_id }}">{% endif %}
+  {% if service_event_id %}<input type="hidden" name="service_event_id" value="{{ service_event_id }}">{% endif %}
+  {% if staff_id %}<input type="hidden" name="staff_id" value="{{ staff_id }}">{% endif %}
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;align-items:center">
+    <input type="file" name="file" required>
+    <select name="doc_type">{% for k, v in DOC_TYPES.items() %}<option value="{{ k }}" {{ 'selected' if k == (default_type or 'other') }}>{{ v }}</option>{% endfor %}</select>
+    <input type="text" name="title" placeholder="Title (optional)">
+    <label class="muted">Dated <input type="date" name="doc_date"></label>
+    <label class="muted">Expires <input type="date" name="expires"></label>
+    <button class="btn">Upload</button>
+  </div>
+</form>

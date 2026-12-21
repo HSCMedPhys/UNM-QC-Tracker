@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}{{ scanner.name }}{% endblock %}
+{% block head %}<script src="/static/chart.umd.min.js"></script>{% endblock %}
+{% block content %}
+<h1>{{ scanner.name }}</h1>
+{% if request.query_params.get("msg") %}<div class="flash">{{ request.query_params.get("msg") }}. <a href="/">Open dashboard</a></div>{% endif %}
+<p class="muted">{{ scanner.modality }} · {{ scanner.location }} ·
+  Showing last {{ days }} days ({% for d in [30, 90, 365] %}<a href="?days={{ d }}">{{ d }}</a>{% if not loop.last %} / {% endif %}{% endfor %}) ·
+  <a href="/export.csv?scanner={{ scanner.id }}&days={{ days }}">CSV</a> ·
+  Review &amp; sign: <a href="/reviews/{{ scanner.id }}?period=month">month</a> / <a href="/reviews/{{ scanner.id }}?period=quarter">quarter</a> / <a href="/reviews/{{ scanner.id }}?period=survey">survey year</a>{% if scanner.survey_date %} (from {{ scanner.survey_date.strftime('%b %d') }}){% endif %} ·
+  <a href="/scanners/{{ scanner.id }}/control">Control charts</a> · <a href="/compare">Compare with other machines</a> ·
+  <a href="/equipment/{{ scanner.id }}">Equipment details</a> · <a href="/reports/{{ scanner.id }}/annual"><b>Annual survey summary</b></a> ·
+  <a href="/results?scanner={{ scanner.id }}">All results</a></p>
+
+{% for pid in scanner.protocols %}{% set p = cfg.protocols[pid] %}
+{% set pf = p.items | selectattr('type', 'equalto', 'passfail') | map(attribute='key') | list %}
+<h2>{{ p.name }}{% if p.kind == 'form' and can('manual_entry') %} <a class="btn small" href="/forms/{{ scanner.id }}/{{ pid }}">Enter</a>{% endif %} <a class="btn small" href="/protocols/{{ pid }}/card?scanner={{ scanner.id }}">Protocol card</a></h2>
+{% if p.kind == 'form' and pf | length == p.metrics | length %}<p class="muted">Checklist: pass/fail items only. Results are listed under Sessions below.</p>{% endif %}
+<div class="charts">
+  {% for key, m in p.metrics.items() if key not in pf %}
+  <div class="chart-card">
+    <h3>{{ m.label }}{% if m.units %} <span class="muted">({{ m.units }})</span>{% endif %}</h3>
+    <div class="tol">{{ m.describe() }}{% set b = baselines.get((pid, key)) %}{% if m.baseline %} · baseline {{ (b.value | fmt(4)) if b else "not set" }}{% endif %}</div>
+    <canvas height="150" data-scanner="{{ scanner.id }}" data-protocol="{{ pid }}" data-metric="{{ key }}"></canvas>
+    <div class="tol spc"></div>
+    <form method="post" action="/dashboard/pin" class="pinform"><input type="hidden" name="scanner" value="{{ scanner.id }}">
+      <input type="hidden" name="protocol" value="{{ pid }}"><input type="hidden" name="metric" value="{{ key }}">
+      <input type="hidden" name="back" value="/scanners/{{ scanner.id }}"><button class="btn small">Pin to dashboard</button></form>
+  </div>
+  {% endfor %}
+</div>
+{% endfor %}
+
+{% if signals %}
+<h2>Statistical signals <span class="muted">(unusual for this machine, even if within tolerance)</span></h2>
+<div class="tbl"><table>
+  <tr><th>When</th><th>Test</th><th>Metric</th><th>Value</th><th>Machine's normal</th><th>Rule</th></tr>
+  {% for g in signals[:30] %}<tr><td><a href="/sessions/{{ g.session }}">{{ g.when | dt }}</a></td><td>{{ g.protocol }}</td><td>{{ g.metric }}</td>
+    <td>{{ g.value | fmt(4) }} {{ g.units }}</td><td class="muted">{{ g.mean | fmt(4) }} ± {{ (3 * g.sd) | fmt(3) }}</td><td>{{ g.rules | join(', ') }}</td></tr>{% endfor %}
+</table></div>
+<p class="muted" style="font-size:12px">Purple dotted lines on the charts are control limits (mean ± 3 SD of the first 20 results after the baseline). Triangles mark results that break a control rule.</p>
+{% endif %}
+
+<h2>Sessions</h2>
+<div class="tbl"><table>
+  <tr><th>When</th><th>Test</th><th>Result</th><th>Flagged metrics</th><th>Reviewed</th></tr>
+  {% for s in sessions %}
+  <tr class="r-{{ 'void' if s.voided else s.status }}"{% if s.voided %} style="opacity:.55"{% endif %}>
+    <td><a href="/sessions/{{ s.id }}">{{ s.when | dt }}</a>{% if s.locked %} 🔒{% endif %}{% if s.voided %} (voided){% endif %}</td>
+    <td>{{ cfg.protocols[s.protocol_id].name if s.protocol_id in cfg.protocols else s.protocol_id }}</td>
+    <td><span class="pill {{ s.status }}">{{ L(s.status) }}</span></td>
+    <td>{% for m in s.measurements if m.status in ('warn','fail') %}{{ cfg.protocols[s.protocol_id].metrics[m.metric_key].label if s.protocol_id in cfg.protocols and m.metric_key in cfg.protocols[s.protocol_id].metrics else m.metric_key }}{% if not loop.last %}, {% endif %}{% endfor %}{% if s.status == 'error' %}{{ s.error }}{% endif %}</td>
+    <td>{{ s.reviewed_by or '' }}</td>
+  </tr>
+  {% else %}<tr><td colspan="5" class="muted">No sessions in this period.</td></tr>{% endfor %}
+</table></div>
+
+<h2>Service log</h2>
+<form method="post" action="/service" class="card" style="margin-bottom:10px">
+  <input type="hidden" name="scanner_id" value="{{ scanner.id }}">
+  <select name="kind"><option value="fault">Fault</option><option value="service">Service visit</option><option value="note">Note</option></select>
+  <input type="text" name="description" placeholder="What happened?" style="width:60%" required>
+  <button class="btn primary">Add</button>
+</form>
+<div class="tbl"><table>
+  <tr><th>Opened</th><th>Type</th><th>Description</th><th>Resolved</th></tr>
+  {% for e in events %}
+  <tr><td>{{ e.opened_at | dt }}</td><td>{{ e.kind }}</td><td>{{ e.description }}</td>
+      <td>{% if e.resolved_at %}{{ e.resolved_at | dt }} · {{ e.resolution or '' }}{% else %}<span class="pill fail">open</span>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="4" class="muted">No entries.</td></tr>{% endfor %}
+</table></div>
+
+<div id="trend-days" data-days="{{ days }}" hidden></div>
+<script src="/static/trends.js"></script>
+{% endblock %}

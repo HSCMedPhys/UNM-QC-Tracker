@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Sign in{% endblock %}
+{% block content %}
+<div class="card" style="max-width:380px;margin:60px auto;border-top:5px solid var(--unm-red)">
+  <img src="/static/unm_lockup.png" alt="The University of New Mexico" style="display:block;width:100%;max-width:300px;margin:4px auto 14px">
+  <div class="muted" style="text-align:center;margin-bottom:14px">{{ cfg.site_name }}</div>
+  <h1>Sign in</h1>
+  {% if error %}<div class="flash err">{{ error }}</div>{% endif %}
+  <form method="post" action="/login">
+    <input type="hidden" name="next" value="{{ next }}">
+    <p><input type="text" name="username" placeholder="Username" autofocus required style="width:100%"></p>
+    <p><input type="password" name="password" placeholder="Password" required style="width:100%"></p>
+    <button class="btn primary">Sign in</button>
+  </form>
+</div>
+{% endblock %}

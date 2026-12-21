@@ -1,0 +1,48 @@
+{# Shared by the review page and the printable report. Needs: comp, scanner, period, start, end, reviews #}
+<h2>QC performed vs required</h2>
+<table class="bordered">
+  <tr><th>Test</th><th>Frequency</th><th>Required</th><th>Done</th><th>Pass</th><th>Warn</th><th>Fail</th><th>Error</th><th>Missed</th></tr>
+  {% for p in comp.protocols %}
+  <tr class="{{ 'r-fail' if p.missed else '' }}">
+    <td>{{ p.name }}</td><td>{{ p.frequency }}</td><td>{{ p.expected }}</td><td>{{ p.performed }}</td>
+    <td>{{ p.counts.pass }}</td><td>{{ p.counts.warn }}</td><td>{{ p.counts.fail }}</td><td>{{ p.counts.error }}</td>
+    <td>{{ p.missed | join(', ') if p.missed else 'none' }}</td>
+  </tr>
+  {% endfor %}
+</table>
+{% if comp.n_voided %}<p class="muted">{{ comp.n_voided }} voided record(s) are listed below but not counted.</p>{% endif %}
+
+<h2>Results</h2>
+<table class="bordered">
+  <tr><th>Date</th><th>Test</th><th>Result</th><th>Out-of-tolerance values</th><th>Signed off</th></tr>
+  {% for s in comp.sessions %}{% set p = cfg.protocols.get(s.protocol_id) %}
+  <tr class="r-{{ s.status if not s.voided else '' }}">
+    <td><a href="/sessions/{{ s.id }}">{{ s.when | dt }}</a></td>
+    <td>{{ p.name if p else s.protocol_id }}</td>
+    <td>{% if s.voided %}VOIDED ({{ s.void_reason }}){% else %}<span class="pill {{ s.status }}">{{ L(s.status) }}</span>{% endif %}</td>
+    <td>{% for m in s.measurements if m.status in ('warn', 'fail') %}{{ p.metrics[m.metric_key].label if p and m.metric_key in p.metrics else m.metric_key }} = {{ m.value | fmt(4) }} ({{ m.status }}){% if not loop.last %}; {% endif %}{% endfor %}{% if s.status == 'error' %}{{ s.error }}{% endif %}</td>
+    <td>{{ s.reviewed_by or '' }}{% if s.reviewed_at %} {{ s.reviewed_at | d }}{% endif %}{% if s.review_comment %}<br><span class="muted">{{ s.review_comment }}</span>{% endif %}</td>
+  </tr>
+  {% else %}<tr><td colspan="5" class="muted">No QC recorded in this period.</td></tr>{% endfor %}
+</table>
+
+<h2>Faults and corrective action</h2>
+<table class="bordered">
+  <tr><th>Opened</th><th>Type</th><th>Description</th><th>Corrective action / resolution</th></tr>
+  {% for e in comp.events %}
+  <tr><td>{{ e.opened_at | dt }}<br><span class="muted">{{ e.opened_by or '' }}</span></td><td>{{ e.kind }}</td><td>{{ e.description }}</td>
+      <td>{% if e.resolved_at %}{{ e.resolution or '' }}<br><span class="muted">{{ e.resolved_by }}, {{ e.resolved_at | dt }}</span>{% else %}<b>OPEN</b>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="4" class="muted">None.</td></tr>{% endfor %}
+</table>
+
+<h2>Signatures</h2>
+<table class="bordered">
+  <tr><th>Role</th><th>Signed by</th><th>Date</th><th>Comment</th><th>Status</th></tr>
+  {% for r in reviews %}
+  <tr><td>{{ {'tech': 'Technologist', 'physician': 'Physician', 'physicist': 'Medical physicist'}[r.signer_role] }}</td>
+      <td>{{ r.signer_display }}</td><td>{{ r.signed_at | dt }}</td><td>{{ r.comment or '' }}</td>
+      <td>{% if r.invalidated_at %}<b>Superseded</b> {{ r.invalidated_at | dt }}: {{ r.invalidated_reason }}
+          {% elif r.content_hash != current_hash %}<b>Records changed since signing</b>{% else %}Valid{% endif %}
+          <br><span class="muted" style="font-size:11px">record hash {{ r.content_hash[:16] }}</span></td></tr>
+  {% else %}<tr><td colspan="5" class="muted">Not signed yet.</td></tr>{% endfor %}
+</table>

@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}{{ scanner.name }} review{% endblock %}
+{% block head %}<style>table.bordered { border:1px solid var(--line); border-radius:10px; }</style>{% endblock %}
+{% block content %}
+<p class="muted"><a href="/reviews?period={{ period }}">← All reviews</a></p>
+<h1>{{ scanner.name }}: {{ period_label(period, start) }}</h1>
+<p class="muted">{{ start | d }} to {{ (end - timedelta(days=1)) | d }} ·
+  <a href="?period={{ period }}&d={{ prev_d }}">← previous</a> · <a href="?period={{ period }}&d={{ next_d }}">next →</a> ·
+  {% for p in ['week', 'month', 'quarter', 'year', 'survey'] %}<a href="?period={{ p }}&d={{ start | d }}">{{ 'survey year' if p == 'survey' else p }}</a>{% if not loop.last %} / {% endif %}{% endfor %} ·
+  <a href="/reports/{{ scanner.id }}?period={{ period }}&d={{ start | d }}" target="_blank"><b>Printable report / PDF</b></a></p>
+
+{% if not comp.complete %}<div class="flash err">Some required QC was not performed in this period (see "Missed").</div>{% endif %}
+{% if not comp.all_failures_reviewed %}<div class="flash err">Some failures or warnings have not been signed off individually yet.</div>{% endif %}
+
+{% include "_period_body.html" %}
+<p><a href="/results?scanner={{ scanner.id }}&since={{ start | d }}&until={{ (end - timedelta(days=1)) | d }}&status=pass&reviewed=no">Sign off this period's passing results in one step</a> ·
+  <a href="/results?scanner={{ scanner.id }}&since={{ start | d }}&until={{ (end - timedelta(days=1)) | d }}&status=problems">Warnings and failures</a>
+  {% if period in ('year', 'survey') %} · <a href="/reports/{{ scanner.id }}/annual?year={{ start.year }}">Annual survey summary</a>{% endif %}</p>
+<p class="muted">Sign-offs expected for this machine: {{ needed | map('replace', 'tech', 'technologist') | map('replace', 'physicist', 'medical physicist') | join(', ') }}.</p>
+
+{% if can('sign_period') and signer_role %}
+<form method="post" action="/reviews/{{ scanner.id }}/sign" class="card" style="margin-top:16px">
+  <input type="hidden" name="period" value="{{ period }}"><input type="hidden" name="d" value="{{ start | d }}">
+  <b>Sign this {{ 'survey year' if period == 'survey' else period }}</b> as {{ user.display }}<br>
+  {% if user.role == 'admin' %}
+    <select name="signer_role"><option value="tech">Technologist</option><option value="physician">Physician</option><option value="physicist" selected>Medical physicist</option></select>
+  {% else %}<input type="hidden" name="signer_role" value="{{ signer_role }}"> Role: {{ ROLE_LABELS[user.role] }}
+    {% if signer_role not in needed %}<span class="muted"> (optional: your sign-off is not required for this machine)</span>{% endif %}{% endif %}
+  <textarea name="comment" rows="2" placeholder="Comment (optional)" style="margin-top:8px"></textarea>
+  <p><label><input type="checkbox" name="attest" value="1" required> I have reviewed the QC records above for this period.</label></p>
+  <button class="btn primary">Sign</button>
+  <span class="muted">Signing locks every record in the period.</span>
+</form>
+{% endif %}
+{% endblock %}

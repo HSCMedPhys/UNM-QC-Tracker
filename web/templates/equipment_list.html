@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Equipment{% endblock %}
+{% block content %}
+<h1>Equipment inventory</h1>
+<p class="muted">Every machine and display under QC, across all sites. Scanners that send images are defined in the config file; anything else (X-ray rooms, ultrasound, reading monitors, dose calibrators...) can be added here.</p>
+<form class="card noprint" method="get" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px">
+  <select name="site"><option value="">All sites</option>{% for s in sites() %}<option {{ 'selected' if s == site }}>{{ s }}</option>{% endfor %}</select>
+  <select name="modality"><option value="">All modalities</option>{% for k, v in MODALITIES.items() %}<option value="{{ k }}" {{ 'selected' if k == modality }}>{{ v }}</option>{% endfor %}</select>
+  <label><input type="checkbox" name="show_inactive" value="1" {{ 'checked' if show_inactive }}> include retired</label>
+  <button class="btn">Filter</button>
+  {% if can('physics') %}<span style="flex:1"></span><a class="btn primary" href="/equipment/new">Add equipment</a>{% endif %}
+</form>
+<div class="tbl"><table>
+<tr><th>Name</th><th>Type</th><th>Site / location</th><th>Make / model / serial</th><th>Tests</th><th>Service contract</th><th>Accreditation</th><th></th></tr>
+{% for e in items %}{% set sd = cfg.scanners.get(e.id) %}
+<tr{% if not e.active %} style="opacity:.55"{% endif %}>
+  <td><a href="/equipment/{{ e.id }}">{{ e.name }}</a>{% if not e.active %} (retired){% endif %}</td>
+  <td>{{ MODALITIES.get(e.modality, e.modality) }}</td>
+  <td>{{ e.site }}<br><span class="muted">{{ e.location or '' }}</span></td>
+  <td>{{ e.manufacturer or '' }} {{ e.model or '' }}<br><span class="muted">{{ e.serial or '' }}</span></td>
+  <td>{{ sd.protocols | length if sd else 0 }}</td>
+  <td>{{ e.service_vendor or '' }}{% if e.contract_expires %}<br><span class="{{ 'exp' if e.contract_expires < now else ('soon' if e.contract_expires < now + timedelta(days=60) else 'muted') }}">ends {{ e.contract_expires | d }}</span>{% endif %}</td>
+  <td>{% if e.accreditation_expires %}<span class="{{ 'exp' if e.accreditation_expires < now else ('soon' if e.accreditation_expires < now + timedelta(days=120) else '') }}">{{ e.accreditation_expires | d }}</span>{% endif %}</td>
+  <td><a href="/scanners/{{ e.id }}">QC</a> · <a href="/equipment/{{ e.id }}/packet">Packet</a></td>
+</tr>
+{% else %}<tr><td colspan="8" class="muted">No equipment.</td></tr>{% endfor %}
+</table></div>
+{% endblock %}

@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Control charts – {{ scanner.name }}{% endblock %}
+{% block head %}<script src="/static/chart.umd.min.js"></script>{% endblock %}
+{% block content %}
+<p class="muted"><a href="/scanners/{{ scanner.id }}">← {{ scanner.name }}</a></p>
+<h1>Control charts: {{ scanner.name }}</h1>
+<p class="muted">Each measurement against this machine's own mean ± 3 SD (first 20 results after the baseline), over its whole history. Triangles break a Western Electric rule.</p>
+<form method="get" class="noprint" style="margin-bottom:10px"><select name="protocol"><option value="">All tests</option>{% for pid in scanner.protocols %}<option value="{{ pid }}" {{ 'selected' if pid == protocol }}>{{ cfg.protocols[pid].name }}</option>{% endfor %}</select> <button class="btn">Show</button></form>
+<div class="tbl" style="margin-bottom:14px"><table><tr><th>Test</th><th>Measurement</th><th>Mean</th><th>SD</th><th>Control limits</th><th>Latest</th><th>Results</th><th>Signals</th></tr>
+{% for t in tables %}<tr class="{{ 'r-warn' if t.n_signals }}"><td>{{ t.pname }}</td><td>{{ t.m.label }}</td>
+  {% if t.lim %}<td>{{ t.lim.mean | fmt(4) }}</td><td>{{ t.lim.sd | fmt(3) }}</td><td>{{ t.lim.lcl | fmt(4) }} – {{ t.lim.ucl | fmt(4) }}</td>{% else %}<td colspan="3" class="muted">fewer than 8 results</td>{% endif %}
+  <td>{{ t.last | fmt(4) }}</td><td>{{ t.n }}</td><td>{{ t.n_signals or '' }}</td></tr>{% endfor %}</table></div>
+<div class="charts">{% for t in tables if t.lim %}
+  <div class="chart-card"><h3>{{ t.pname }}: {{ t.m.label }}</h3><div class="tol">{{ t.m.describe() }}</div>
+  <canvas height="150" data-scanner="{{ scanner.id }}" data-protocol="{{ t.pid }}" data-metric="{{ t.key }}"></canvas><div class="tol spc"></div></div>
+{% endfor %}</div>
+<div id="trend-days" data-days="3650" hidden></div>
+<script src="/static/trends.js"></script>
+{% endblock %}

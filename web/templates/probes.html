@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Ultrasound probes{% endblock %}
+{% block content %}
+<h1>Ultrasound probes and disinfection</h1>
+<p class="muted">Each transducer is tracked on its own: ACR transducer checks, and a high-level disinfection (HLD) log for endocavity probes. Scan the probe's label after reprocessing to log it in two taps.</p>
+{% if msg %}<div class="flash {{ 'err' if 'FAILED' in msg or 'not found' in msg }}">{{ msg }}</div>{% endif %}
+<form method="get" action="/probes/scan" class="card" style="display:flex;gap:10px;align-items:center;margin-bottom:12px">
+  <b>Scan probe</b> <input type="text" name="tag" autofocus autocomplete="off" placeholder="scan the probe label" style="font-size:18px;width:320px">
+  <button class="btn primary">Open</button><span style="flex:1"></span><a class="btn" href="/probes/labels">Print labels</a></form>
+<div class="tbl"><table>
+<tr><th>Probe</th><th>Ultrasound unit</th><th>Model / serial</th><th>Endocavity</th><th>Last disinfection</th><th>Transducer check</th></tr>
+{% for p in items %}{% set h = last_hld.get(p.id) %}{% set sd = cfg.scanners.get(p.id) %}
+<tr{% if not p.active %} style="opacity:.5"{% endif %}><td><a href="/probes/{{ p.id }}">{{ p.name }}</a></td><td>{{ p.location or '' }}</td><td>{{ p.model or '' }}<br><span class="muted">{{ p.serial or '' }}</span></td>
+  <td>{{ 'yes (HLD)' if p.intracavitary else '' }}</td>
+  <td>{% if h %}{{ h.at | dt }} {% if not h.indicator_pass %}<span class="pill fail">indicator failed</span>{% endif %}<br><span class="muted">{{ h.method }}</span>{% elif p.intracavitary %}<span class="muted">none logged</span>{% endif %}</td>
+  <td><a href="/scanners/{{ p.id }}">results</a>{% if sd and sd.protocols and can('manual_entry') %} · <a href="/forms/{{ p.id }}/{{ sd.protocols[0] }}">enter</a>{% endif %}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">No probes yet.</td></tr>{% endfor %}
+</table></div>
+{% if can('physics') %}
+<form method="post" action="/probes" class="card" style="margin-top:14px"><b>Add a probe</b>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;align-items:center">
+  <select name="parent_id">{% for u_ in units %}<option value="{{ u_.id }}">{{ u_.name }} ({{ u_.site }})</option>{% else %}<option value="">(add an ultrasound unit under Equipment first)</option>{% endfor %}</select>
+  <input type="text" name="name" placeholder="Name, e.g. C1-5 curved" required><input type="text" name="model" placeholder="Model"><input type="text" name="serial" placeholder="Serial">
+  <input type="text" name="barcode" placeholder="Label code (blank = automatic)"><label><input type="checkbox" name="intracavitary" value="1"> endocavity (needs HLD)</label>
+  <button class="btn primary">Add</button></div></form>{% endif %}
+<h2>Recent disinfections</h2>
+<div class="tbl"><table><tr><th>When</th><th>Probe</th><th>Method</th><th>Cycle / lot</th><th>Indicator</th><th>By</th></tr>
+{% for x in recent %}<tr class="{{ 'r-fail' if not x.indicator_pass }}"><td>{{ x.at | dt }}</td><td><a href="/probes/{{ x.probe_id }}">{{ cfg.scanners[x.probe_id].name if x.probe_id in cfg.scanners else x.probe_id }}</a></td><td>{{ x.method }}</td><td>{{ x.cycle_id or '' }}</td><td>{{ 'pass' if x.indicator_pass else 'FAIL' }}</td><td>{{ x.operator }}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">None logged.</td></tr>{% endfor %}</table></div>
+{% endblock %}

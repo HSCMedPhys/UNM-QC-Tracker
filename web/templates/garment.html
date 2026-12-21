@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}{{ g.tag }}{% endblock %}
+{% block content %}
+<p class="muted"><a href="/shielding">← Shielding</a></p>
+<h1>{{ g.tag }} <span class="muted" style="font-size:16px">{{ GARMENT_KINDS.get(g.kind, g.kind) }}</span>
+  {% if g.status == 'removed' %}<span class="pill fail">removed</span>{% elif state == 'ok' %}<span class="pill pass">current</span>{% elif state == 'soon' %}<span class="pill warn">due soon</span>{% else %}<span class="pill fail">{{ state }}</span>{% endif %}</h1>
+<div class="row">
+<div>
+  <dl class="kv card"><dt>Lead equivalence</dt><dd>{{ g.lead_mm or '—' }} mm Pb</dd><dt>Size</dt><dd>{{ g.size or '—' }}</dd>
+    <dt>Manufacturer / serial</dt><dd>{{ g.manufacturer or '' }} {{ g.serial or '' }}</dd><dt>Site / location</dt><dd>{{ g.site or '' }} {{ g.location or '' }}</dd>
+    <dt>Purchased</dt><dd>{{ g.purchased | d }}</dd><dt>Next inspection</dt><dd>{{ due | d if due else 'now (never inspected)' }}</dd>
+    <dt>Label</dt><dd>{{ barcode_svg(g.tag, 1.4, 36) | safe }}</dd></dl>
+  {% if can('service_log') and g.status != 'removed' %}
+  <form method="post" action="/shielding/{{ g.tag }}/inspect" class="card" id="inspect" style="margin-top:12px">
+    <h2 style="margin-top:0">Record inspection</h2>
+    <div class="formitem"><div class="lbl">Result</div><span class="seg"><input type="radio" id="rp" name="result" value="pass" required><label class="p" for="rp">Pass</label><input type="radio" id="rf" name="result" value="fail"><label class="f" for="rf">Fail</label></span></div>
+    <div class="formitem"><div class="lbl">Method</div><select name="method"><option value="visual+fluoro">Visual + fluoroscopic</option><option value="visual">Visual / tactile only</option><option value="fluoro">Fluoroscopic only</option></select></div>
+    <div class="formitem"><div class="lbl">Largest defect (mm²)<div class="help">{{ REJECT_HELP }}</div></div><input type="number" step="any" name="defect_mm2"></div>
+    <div class="formitem"><div class="lbl">Defect over</div><select name="defect_location"><option value="">—</option><option>thyroid</option><option>gonads</option><option>other body area</option></select></div>
+    <div class="formitem"><div class="lbl">Action</div><select name="action"><option value="none">None (pass)</option><option value="removed">Removed from service</option><option value="repaired">Sent for repair</option><option value="recheck">Recheck in 6 months</option></select></div>
+    <div class="formitem"><div class="lbl">Notes</div><input type="text" name="notes" style="width:280px"></div>
+    <input type="hidden" name="next" value="scan">
+    <p><button class="btn primary" style="padding:12px 26px">Save and scan next</button> <span class="muted">as {{ user.display }}</span></p>
+  </form>{% endif %}
+</div>
+<div>
+  <h2 style="margin-top:0">Inspection history</h2>
+  <div class="tbl"><table><tr><th>Date</th><th>Result</th><th>Method</th><th>Defect</th><th>By</th></tr>
+  {% for i in insp %}<tr class="{{ 'r-fail' if i.result == 'fail' }}"><td>{{ i.at | d }}</td><td><span class="pill {{ i.result }}">{{ i.result }}</span> {{ i.action if i.action and i.action != 'none' else '' }}</td>
+    <td>{{ i.method }}</td><td>{% if i.defect_mm2 %}{{ i.defect_mm2 }} mm² {{ i.defect_location or '' }}{% endif %}<br><span class="muted">{{ i.notes or '' }}</span></td><td>{{ i.inspector }}</td></tr>
+  {% else %}<tr><td colspan="5" class="muted">Never inspected.</td></tr>{% endfor %}</table></div>
+  {% if can('service_log') %}
+  <form method="post" action="/shielding/{{ g.tag }}/edit" class="card" style="margin-top:12px"><b>Edit</b>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><input type="text" name="site" value="{{ g.site or '' }}" placeholder="Site">
+    <input type="text" name="location" value="{{ g.location or '' }}" placeholder="Location">
+    <select name="status"><option value="in_service">In service</option><option value="removed" {{ 'selected' if g.status == 'removed' }}>Removed</option></select>
+    <input type="text" name="notes" value="{{ g.notes or '' }}" placeholder="Notes"><button class="btn">Save</button></div></form>{% endif %}
+</div></div>
+{% endblock %}

@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}{{ st.name }}{% endblock %}
+{% block content %}
+<p class="muted"><a href="/staff">← Staff</a></p>
+<h1>{{ st.name }}</h1>
+<p class="muted">{{ st.title or '' }} · {{ (st.modalities or []) | join(', ') }} · {{ st.site or 'all sites' }}{% if not st.active %} · inactive{% endif %}</p>
+<div class="row">
+<div>
+  <h2>Credentials</h2>
+  <div class="tbl"><table><tr><th>Credential</th><th>Number</th><th>Issued</th><th>Expires</th></tr>
+  {% for c in creds %}<tr{% if not c.active %} style="opacity:.5"{% endif %}><td>{{ c.kind }}{% if not c.active %} (superseded){% endif %}</td><td>{{ c.number or '' }}</td><td>{{ c.issued | d }}</td>
+    <td>{% if c.expires %}<span class="{{ 'exp' if c.active and c.expires < now else ('soon' if c.active and c.expires < now + timedelta(days=60) else '') }}">{{ c.expires | d }}</span>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="4" class="muted">None recorded.</td></tr>{% endfor %}</table></div>
+  {% if can('staff') %}
+  <form method="post" action="/staff/{{ st.id }}/credential" class="card" style="margin-top:8px"><b>Add or renew a credential</b>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;align-items:center">
+    <select name="kind">{% for k in kinds %}<option>{{ k }}</option>{% endfor %}</select>
+    <input type="text" name="number" placeholder="Number">
+    <label class="muted">Issued <input type="date" name="issued"></label><label class="muted">Expires <input type="date" name="expires"></label>
+    <button class="btn">Save</button></div>
+    <p class="muted" style="font-size:12px;margin:6px 0 0">Adding a credential of the same kind replaces the previous one (kept in history).</p>
+  </form>{% endif %}
+
+  <h2>CE status</h2>
+  <div class="tbl"><table><tr><th>Requirement</th><th>Earned</th><th>Window</th></tr>
+  {% for x in status %}<tr class="{{ '' if x.ok else 'r-warn' }}"><td>{{ x.req.name }}</td><td>{{ x.hours | round(1) }} of {{ x.needed | round(1) }} h{% if not x.ok %} <b>({{ x.short | round(1) }} short)</b>{% endif %}</td><td>since {{ x.since | d }}</td></tr>
+  {% else %}<tr><td colspan="3" class="muted">No requirement applies (set role and modalities).</td></tr>{% endfor %}</table></div>
+  <h2 id="experience">Continuing experience</h2>
+  <div class="tbl"><table><tr><th>Requirement</th><th>Now</th><th>Window</th><th>Outlook</th></tr>
+  {% for x in xp %}<tr class="{{ '' if x.ok else 'r-warn' }}"><td>{{ x.req.name }}<br><span class="muted" style="font-size:12px">{{ x.req.source or '' }}</span></td>
+    <td>{{ x.text }}{% if x.waived %}<br><span class="sig ok">met by {{ x.req.waived_by }} (MOC)</span>{% elif not x.ok %} <b>short</b>{% endif %}</td>
+    <td>{{ x.req.window_months }} months, since {{ x.since | d }}</td>
+    <td>{% if x.ok and x.lapse and not x.waived %}<span class="{{ 'soon' if x.lapse < now + timedelta(days=90) else '' }}">Falls below on {{ x.lapse | d }} unless more is logged</span>{% elif x.ok %}<span class="muted">OK</span>{% else %}Needs {{ x.short }} more{% if x.req.kind == 'survey' and x.req.min_facilities and (x.facilities or 0) < x.req.min_facilities %} and {{ x.req.min_facilities - (x.facilities or 0) }} more facilit{{ 'y' if x.req.min_facilities - (x.facilities or 0) == 1 else 'ies' }}{% endif %}{% endif %}</td></tr>
+  {% else %}<tr><td colspan="4" class="muted">No experience requirement applies (set role and modalities).</td></tr>{% endfor %}</table></div>
+  {% if can('ce_entry') and (user.role in ('admin', 'physicist') or st.username == user.username) %}
+  {% if st.title == 'Physicist' %}
+  <form method="post" action="/staff/{{ st.id }}/experience" class="card" style="margin-top:8px"><b>Log a survey</b>
+    <input type="hidden" name="kind" value="survey">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;align-items:center">
+    <input type="date" name="date" required>
+    <select name="modality"><option value="MG">Mammography</option>{% for k in ['CT','MR','DX','RF','US','NM','PT'] %}<option>{{ k }}</option>{% endfor %}</select>
+    <input type="text" name="facility" placeholder="Facility" list="facs" required><datalist id="facs">{% for f in facilities %}<option value="{{ f }}">{% endfor %}</datalist>
+    <input type="text" name="unit" placeholder="Unit (room / model / serial)" list="mgunits" required><datalist id="mgunits">{% for e in mg_units %}<option value="{{ e.name }}">{{ e.site }}</option>{% endfor %}</datalist>
+    <input type="text" name="notes" placeholder="Notes (annual, acceptance, MEE...)">
+    <button class="btn">Log survey</button></div>
+    <p class="muted" style="font-size:12px;margin:6px 0 0">Each unit counts once in the window, however often it was surveyed; facilities are counted by name. Outside facilities can be typed in.</p>
+  </form>{% endif %}
+  {% if st.title in ('Radiologist', 'Technologist') or not st.title %}
+  <form method="post" action="/staff/{{ st.id }}/experience" class="card" style="margin-top:8px"><b>Log exams {{ 'read' if st.title == 'Radiologist' else 'performed' }}</b>
+    <input type="hidden" name="kind" value="exams">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;align-items:center">
+    <label class="muted">Period ending <input type="date" name="date" required></label>
+    <select name="modality">{% for k in ['MG','CT','MR','US','NM','DX','RF','PT'] %}<option>{{ k }}</option>{% endfor %}</select>
+    <input type="number" name="count" min="1" placeholder="Number of exams" style="width:150px" required>
+    <input type="text" name="notes" placeholder="Source (e.g. RIS report, Jan 2027)">
+    <button class="btn">Log</button></div>
+    <p class="muted" style="font-size:12px;margin:6px 0 0">Monthly counts from RIS work best. Many people at once: paste them on the Staff page.</p>
+  </form>{% endif %}
+  {% endif %}
+  <div class="tbl" style="margin-top:8px"><table><tr><th>Date</th><th>Type</th><th>Detail</th><th>Entered</th><th></th></tr>
+  {% for e in xentries %}<tr{% if e.voided %} style="opacity:.5"{% endif %}><td>{{ e.date | d }}</td><td>{{ e.modality }} {{ 'survey' if e.kind == 'survey' else 'exams' }}</td>
+    <td>{% if e.kind == 'survey' %}{{ e.unit }} at {{ e.facility }}{% else %}{{ e.count }} exams{% endif %}{% if e.notes %}<br><span class="muted">{{ e.notes }}</span>{% endif %}{% if e.voided %}<br><span class="muted">voided: {{ e.void_reason }}</span>{% endif %}</td>
+    <td class="muted">{{ e.entered_by or '' }}{% if e.source == 'import' %} (import){% endif %}</td>
+    <td>{% if not e.voided and can('ce_entry') and (user.role in ('admin', 'physicist') or st.username == user.username) %}<form class="inline" method="post" action="/staff/{{ st.id }}/experience/{{ e.id }}/void"><input type="text" name="reason" placeholder="reason" required style="width:90px"><button class="btn small">Void</button></form>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="5" class="muted">Nothing logged yet.</td></tr>{% endfor %}</table></div>
+</div>
+<div>
+  <h2>CE log</h2>
+  <div class="tbl"><table><tr><th>Date</th><th>Hours</th><th>Category</th><th>Course</th></tr>
+  {% for e in ce %}<tr><td>{{ e.date | d }}</td><td>{{ e.hours | round(2) }}</td><td>{{ e.category or '' }}</td><td>{{ e.title }}<br><span class="muted">{{ e.provider or '' }}</span></td></tr>
+  {% else %}<tr><td colspan="4" class="muted">No CE recorded.</td></tr>{% endfor %}</table></div>
+  {% if can('ce_entry') %}
+  <form method="post" action="/staff/{{ st.id }}/ce" class="card" style="margin-top:8px"><b>Add CE</b>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
+    <input type="date" name="date" required><input type="number" step="0.25" name="hours" placeholder="Hours" style="width:90px" required>
+    <input type="text" name="category" placeholder="Category (e.g. Mammography)" list="cats"><datalist id="cats"><option value="Mammography"><option value="CT"><option value="MR"><option value="General"><option value="Radiation safety"></datalist>
+    <input type="text" name="title" placeholder="Course title" required><input type="text" name="provider" placeholder="Provider">
+    <button class="btn">Add</button></div></form>{% endif %}
+  <h2>Certificates and documents</h2>
+  <div class="tbl"><table><tr><th>Type</th><th>Title</th><th>Expires</th></tr>
+  {% for d in docs if not d.voided %}<tr><td>{{ DOC_TYPES.get(d.doc_type) }}</td><td><a href="/documents/{{ d.id }}/download">{{ d.title }}</a></td><td>{{ d.expires | d }}</td></tr>
+  {% else %}<tr><td colspan="3" class="muted">None.</td></tr>{% endfor %}</table></div>
+  {% if can('staff') %}{% with staff_id=st.id, default_type='credential' %}{% include "_upload_form.html" %}{% endwith %}{% endif %}
+  {% if can('staff') %}
+  <form method="post" action="/staff/{{ st.id }}" class="card" style="margin-top:14px"><b>Edit person</b>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;align-items:center">
+    <input type="text" name="name" value="{{ st.name }}"><select name="title">{% for t in titles %}<option {{ 'selected' if t == st.title }}>{{ t }}</option>{% endfor %}</select>
+    <input type="text" name="site" value="{{ st.site or '' }}" placeholder="Site"><input type="text" name="email" value="{{ st.email or '' }}" placeholder="E-mail">
+    <span>{% for k in ['CT','MR','MG','DX','RF','US','NM','PT'] %}<label style="margin-right:4px"><input type="checkbox" name="modalities" value="{{ k }}" {{ 'checked' if k in (st.modalities or []) }}> {{ k }}</label>{% endfor %}</span>
+    <select name="active"><option value="1">Active</option><option value="0" {{ 'selected' if not st.active }}>Inactive</option></select>
+    <button class="btn">Save</button></div></form>{% endif %}
+</div>
+</div>
+{% endblock %}

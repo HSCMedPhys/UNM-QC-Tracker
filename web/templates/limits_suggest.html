@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Limits from acceptance data{% endblock %}
+{% block content %}
+<p><a href="/validation/{{ s.id }}/{{ p.id }}">&larr; Validation</a></p>
+<h1>Limits from acceptance data: {{ p.name }}</h1>
+<p class="muted">Suggested from the first {{ n }} results on {{ s.name }} (your acceptance or commissioning data): warning at mean ± 3 SD and failure at mean ± 5 SD, in the same form as the current limits.
+Baseline-type measurements get their baseline set to the acceptance mean. Pick the rows to apply; the change and your reason go in the audit trail.
+{% if shared %}<b>This protocol is used by more than one machine, so new limits apply to all of them.</b>{% endif %}</p>
+{% if request.query_params.get('applied') %}<div class="flash">Applied {{ request.query_params.get('applied') }} change(s).</div>{% endif %}
+<form method="get" style="margin-bottom:10px">Use the first <input type="number" name="n" value="{{ n }}" min="5" max="200" style="width:70px"> results <button class="btn">Recalculate</button></form>
+<form method="post">
+<input type="hidden" name="n" value="{{ n }}">
+<div class="tbl"><table>
+  <tr><th></th><th>Measurement</th><th>Results</th><th>Mean ± SD</th><th>Current limits</th><th>Suggested</th></tr>
+  {% for r in rows %}
+  <tr><td>{% if r.shape %}<input type="checkbox" name="apply" value="{{ r.key }}">{% endif %}</td>
+    <td>{{ r.m.label }}</td><td>{{ r.n }}{% if r['from'] %}<br><span class="muted">{{ r['from'] | d }} to {{ r.to | d }}</span>{% endif %}</td>
+    <td>{% if r.mean is defined %}{{ r.mean | fmt(4) }} ± {{ r.sd | fmt(3) }} {{ r.m.units }}{% else %}<span class="muted">need 5 results</span>{% endif %}</td>
+    <td class="muted">{{ r.m.describe() }}</td>
+    <td>{% if r.shape == 'baseline' %}baseline = {{ r.mean | fmt(4) }}{% elif r.sug %}{% for k, v in r.sug.items() %}{{ k.replace('_', ' ') }} {{ v | fmt(4) }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}</td></tr>
+  {% endfor %}
+</table></div>
+<p><input type="text" name="reason" required placeholder="Reason / source (e.g. acceptance testing 2027-01, physicist review)" style="width:60%"> <button class="btn primary">Apply selected</button></p>
+</form>
+{% endblock %}

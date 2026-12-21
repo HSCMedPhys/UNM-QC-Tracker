@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Alert settings{% endblock %}
+{% block content %}
+<p class="muted"><a href="/account">← Account</a></p>
+<h1>Alert settings</h1>
+<p class="muted">Everything always appears under Notifications in the menu. Choose what is also e-mailed to you. E-mail goes only through the hospital's internal mail relay.</p>
+{% if saved %}<div class="flash">Saved.</div>{% endif %}
+{% if not has_email %}<div class="flash err">You have no e-mail address on your account, so nothing can be e-mailed. Ask an administrator to add one.</div>{% endif %}
+{% if not mail_on %}<div class="flash">E-mail is not switched on for this server yet (config <code>alerts.email</code>). Your choices are saved and take effect once it is.</div>{% endif %}
+<form method="post" action="/account/alerts" class="card">
+  <table>
+    <tr><th>When…</th>{% for c, lab in CHOICES.items() %}<th>{{ lab }}</th>{% endfor %}</tr>
+    {% for k, lab in KINDS.items() %}
+    <tr><td>{{ lab }}</td>{% for c in CHOICES %}<td><input type="radio" name="{{ k }}" value="{{ c }}" {{ 'checked' if r[k] == c }} aria-label="{{ lab }}: {{ CHOICES[c] }}"></td>{% endfor %}</tr>
+    {% endfor %}
+  </table>
+  <h2>Machines</h2>
+  <p class="checks">{% for m in mods %}<label><input type="checkbox" name="modalities" value="{{ m }}" {{ 'checked' if m in r.modalities }}> {{ m }}</label>{% endfor %}
+    <br><span class="muted">None ticked = all machines.</span></p>
+  <h2>Timing</h2>
+  <p>Daily digest at <select name="digest_hour">{% for hh in range(24) %}<option value="{{ hh }}" {{ 'selected' if r.digest_hour == hh }}>{{ '%02d:00' % hh }}</option>{% endfor %}</select></p>
+  <p><label><input type="checkbox" name="quiet" value="1" {{ 'checked' if r.quiet }}> Quiet hours: no e-mail from</label>
+    <select name="quiet_from">{% for hh in range(24) %}<option value="{{ hh }}" {{ 'selected' if r.quiet_from == hh }}>{{ '%02d:00' % hh }}</option>{% endfor %}</select> to
+    <select name="quiet_to">{% for hh in range(24) %}<option value="{{ hh }}" {{ 'selected' if r.quiet_to == hh }}>{{ '%02d:00' % hh }}</option>{% endfor %}</select>
+    <span class="muted">(right-away items wait until quiet hours end)</span></p>
+  <button class="btn primary">Save</button>
+</form>
+{% endblock %}

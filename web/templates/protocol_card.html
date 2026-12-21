@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}{{ p.name }} card{% endblock %}
+{% block content %}
+<p class="muted noprint">{% if back %}<a href="/scanners/{{ back }}">← {{ cfg.scanners[back].name }}</a> · {% endif %}<button class="btn small" data-print>Print card</button></p>
+<h1>{{ p.name }}: protocol card</h1>
+<p class="muted">{{ p.frequency }} · used on {{ machines | map(attribute='name') | join(', ') or 'no machines' }}
+  {% if card.custom %}· written by {{ card.by }}, {{ card.at | d }}{% else %}· <b>default text</b>: a physicist should replace it with your site's set-up{% endif %}</p>
+<div class="row">
+  <div>
+    <h2>Phantom set-up</h2><div class="card" style="white-space:pre-wrap">{{ card.setup or 'Not written yet.' }}</div>
+    <h2>Scan protocol</h2><div class="card" style="white-space:pre-wrap">{{ card.scan or 'Not written yet.' }}</div>
+    {% if p.description %}<p class="muted">{{ p.description }}</p>{% endif %}
+  </div>
+  <div>
+    <h2>Set-up photo</h2>
+    {% if card.photo %}<img class="overlay" style="background:#fff" src="/protocols/{{ p.id }}/card/photo" alt="Phantom set-up for {{ p.name }}">
+    {% else %}<p class="muted">No photo yet.{% if can('physics') %} Take one at the scanner and add it below.{% endif %}</p>{% endif %}
+  </div>
+</div>
+{% if can('physics') %}
+<form method="post" action="/protocols/{{ p.id }}/card" enctype="multipart/form-data" class="card noprint" style="margin-top:18px">
+  <b>Edit card</b>
+  <p><label>Phantom set-up<br><textarea name="setup" rows="4">{{ card.setup if card.custom else card.setup }}</textarea></label></p>
+  <p><label>Scan protocol<br><textarea name="scan" rows="4">{{ card.scan }}</textarea></label></p>
+  <p><label>Photo (JPEG or PNG, up to 5 MB) <input type="file" name="photo" accept="image/jpeg,image/png"></label>
+    {% if card.photo %}<label style="margin-left:14px"><input type="checkbox" name="remove_photo" value="1"> remove current photo</label>{% endif %}</p>
+  <button class="btn primary">Save card</button> <span class="muted">Changes are recorded in the audit trail.</span>
+</form>{% endif %}
+{% endblock %}

@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}{{ t.name if t else 'New test' }}{% endblock %}
+{% block content %}
+<p class="muted"><a href="/tests">← Tests</a></p>
+{% set edit = can('physics') %}
+<h1>{{ (t.name if t and t.name else 'New test') }}{% if t and not is_new %} <span class="muted">v{{ t.version }}</span>{% endif %}</h1>
+{% if errors %}<div class="flash err">{% for e in errors %}{{ e }}<br>{% endfor %}</div>{% endif %}
+<form method="post" action="/tests/save">
+<input type="hidden" name="id" value="{{ t.id if t and not is_new else '' }}">
+<div class="card">
+  <dl class="kv" style="row-gap:8px">
+    <dt>Name</dt><dd><input type="text" name="name" value="{{ t.name if t else '' }}" required style="width:420px" {{ 'disabled' if not edit }}></dd>
+    <dt>Type</dt><dd><select name="modality" {{ 'disabled' if not edit }}>{% for k, v in MODALITIES.items() %}<option value="{{ k }}" {{ 'selected' if t and t.modality == k }}>{{ v }}</option>{% endfor %}</select></dd>
+    <dt>Frequency</dt><dd><select name="frequency" {{ 'disabled' if not edit }}>{% for f in FREQUENCIES %}<option {{ 'selected' if t and t.frequency == f }}>{{ f }}</option>{% endfor %}</select></dd>
+    <dt>Description</dt><dd><textarea name="description" rows="2" {{ 'disabled' if not edit }}>{{ t.description or '' if t else '' }}</textarea></dd>
+    <dt>Status</dt><dd><select name="active" {{ 'disabled' if not edit }}><option value="1">Active</option><option value="0" {{ 'selected' if t and not t.active }}>Retired (kept for old records)</option></select></dd>
+  </dl>
+</div>
+<h2>Items</h2>
+<p class="muted" style="font-size:13px">Pass/fail items fail the test when answered "fail". Numbers and calculated items are scored against the limits you give
+  (low/high bounds, or a nominal value with ± warn/fail). Calculated items use other items' keys, e.g. <code>100 * rejects / total</code>.
+  Clear a label to delete an item; change "#" to reorder.</p>
+<div class="tbl" style="overflow-x:auto"><table class="builder">
+<tr><th>#</th><th>Label</th><th>Key</th><th>Type</th><th>Units</th><th>Warn low</th><th>Warn high</th><th>Fail low</th><th>Fail high</th><th>Nominal</th><th>± warn</th><th>± fail</th><th>Formula / choices / help</th></tr>
+{% set items = (t.items if t else []) %}
+{% for i in range(items | length + 5) %}{% set it = items[i] if i < items | length else {} %}
+<tr>
+  <td><input class="n" type="text" name="i_{{ i }}_order" value="{{ i + 1 }}" style="width:38px" {{ 'disabled' if not edit }}></td>
+  <td style="min-width:260px"><input type="text" name="i_{{ i }}_label" value="{{ it.label or '' }}" {{ 'disabled' if not edit }} placeholder="{{ 'new item' if i >= items | length }}"></td>
+  <td><input class="n" type="text" name="i_{{ i }}_key" value="{{ it.key or '' }}" style="width:110px" {{ 'disabled' if not edit }}></td>
+  <td><select name="i_{{ i }}_type" {{ 'disabled' if not edit }}>{% for k, v in ITEM_TYPES.items() %}<option value="{{ k }}" {{ 'selected' if it.type == k }}>{{ v }}</option>{% endfor %}</select></td>
+  <td><input class="n" type="text" name="i_{{ i }}_units" value="{{ it.units or '' }}" {{ 'disabled' if not edit }}></td>
+  {% for f in ['warn_low', 'warn_high', 'fail_low', 'fail_high', 'nominal', 'warn', 'fail'] %}
+  <td><input class="n" type="text" inputmode="decimal" name="i_{{ i }}_{{ f }}" value="{{ '' if it[f] is not defined or it[f] is none else it[f] }}" {{ 'disabled' if not edit }}></td>
+  {% endfor %}
+  <td style="min-width:220px"><input type="text" name="i_{{ i }}_formula" value="{{ it.formula or '' }}" placeholder="formula (calculated)" {{ 'disabled' if not edit }}>
+      <input type="text" name="i_{{ i }}_choices" value="{{ (it.choices or []) | join(', ') }}" placeholder="choices, comma separated" {{ 'disabled' if not edit }}>
+      <input type="text" name="i_{{ i }}_help" value="{{ it.help or '' }}" placeholder="help text" {{ 'disabled' if not edit }}></td>
+</tr>
+{% endfor %}
+</table></div>
+{% if edit %}<p><input type="text" name="reason" placeholder="Reason for change (recorded in the audit trail)" style="width:420px">
+  <button class="btn primary">Save test</button> <span class="muted">Save to get 5 more blank rows.</span></p>{% endif %}
+</form>
+{% if history %}
+<h2>Change history</h2>
+<div class="tbl"><table><tr><th>When</th><th>Who</th><th>Change</th></tr>
+{% for a in history %}<tr><td>{{ a.at | dt }}</td><td>{{ a.user }}</td><td>{{ a.detail }}{% if a.reason %}<br><span class="muted">Reason: {{ a.reason }}</span>{% endif %}</td></tr>{% endfor %}
+</table></div>{% endif %}
+{% endblock %}

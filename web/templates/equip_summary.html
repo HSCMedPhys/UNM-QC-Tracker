@@ -1,0 +1,24 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>EQUIP summary</title>
+<style>body { font:12px/1.4 system-ui, sans-serif; margin:24px; } h1 { font-size:20px; margin:0; } h2 { font-size:14px; margin:18px 0 6px; border-bottom:1px solid #999; }
+table { width:100%; border-collapse:collapse; } th, td { border:1px solid #bbb; padding:4px 6px; text-align:left; vertical-align:top; } th { background:#f0f0f0; } .bad { color:#b00; font-weight:700; }
+.toolbar { margin-bottom:12px; } @media print { .toolbar { display:none; } }</style></head><body>
+<div class="toolbar"><button id="print-btn">Print / Save as PDF</button> <a href="/equip">← back</a></div>
+<h1>{{ cfg.site_name }}: MQSA EQUIP evidence</h1>
+<p>Units: {% for s in units %}{{ s.name }}{% if not loop.last %}, {% endif %}{% endfor %}. Period {{ since | d }} to {{ generated | d }}. Generated {{ generated | dt }} by {{ user.display }}.</p>
+<h2>EQUIP 1 – Clinical image quality corrective action</h2>
+<p>{{ iq | length }} image-quality problems logged; {{ iq | selectattr('closed_at') | list | length }} with documented corrective action.</p>
+<table><tr><th>Date</th><th>Unit</th><th>Problem</th><th>Corrective action</th><th>By</th></tr>
+{% for r in iq %}<tr><td>{{ r.at | d }}</td><td>{{ r.equipment_id or '' }}</td><td>{{ r.deficiency }}: {{ r.description or '' }}</td><td class="{{ '' if r.closed_at else 'bad' }}">{{ r.corrective_action or 'OPEN' }}</td><td>{{ r.closed_by or '' }}</td></tr>
+{% else %}<tr><td colspan="5">None logged in this period.</td></tr>{% endfor %}</table>
+<h2>EQUIP 2 – QC records reviewed by the lead interpreting physician</h2>
+<table><tr><th>Unit</th><th>Quarter</th><th>Signed by</th><th>Signed</th><th>Record hash</th><th>Status</th></tr>
+{% for r in reviews %}<tr><td>{{ r.scanner_id }}</td><td>{{ period_label('quarter', r.period_start) }}</td><td>{{ r.signer_display }}</td><td>{{ r.signed_at | dt }}</td><td>{{ r.content_hash[:16] }}</td>
+  <td class="{{ 'bad' if r.invalidated_at }}">{{ 'needs re-signing' if r.invalidated_at else 'valid' }}</td></tr>
+{% else %}<tr><td colspan="6" class="bad">No quarterly physician reviews recorded.</td></tr>{% endfor %}</table>
+<h2>EQUIP 3 – Oversight of equipment QC corrective action</h2>
+<p>{{ ca.n }} QC failures; {{ ca.open }} without documented correction; median time to fix {{ (ca.median_hours | round(1) ~ ' h') if ca.median_hours is not none else '—' }}.</p>
+<table><tr><th>Failed</th><th>Unit / test</th><th>Corrective action</th><th>Fixed</th><th>Reviewed</th></tr>
+{% for r in ca.rows %}<tr><td>{{ r.session.when | dt }}</td><td>{{ r.session.scanner_id }} / {{ cfg.protocols[r.session.protocol_id].name if r.session.protocol_id in cfg.protocols else r.session.protocol_id }}</td>
+  <td>{{ r.action or '' }}</td><td class="{{ '' if r.closed_at else 'bad' }}">{{ (r.closed_at | dt ~ ' – ' ~ r.how) if r.closed_at else 'OPEN' }}</td><td>{{ r.session.reviewed_by or '' }}</td></tr>
+{% else %}<tr><td colspan="5">No failures.</td></tr>{% endfor %}</table>
+<script src="/static/print.js"></script></body></html>

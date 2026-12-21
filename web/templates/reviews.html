@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Reviews{% endblock %}
+{% block content %}
+<h1>Periodic review sign-off</h1>
+<p class="muted">Each cell shows who has signed that scanner's QC for the period. Click to review, sign or print the report.
+  Period: {% for p in ['week', 'month', 'quarter', 'year', 'survey'] %}<a href="?period={{ p }}"{% if p == period %} style="font-weight:700"{% endif %}>{{ 'survey year' if p == 'survey' else p }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>
+<div class="tbl"><table>
+  <tr><th>Scanner</th>{% for st, en in periods %}<th>{% if period == 'survey' %}{{ ['Current survey year', 'Last survey year', 'Year before'][loop.index0] if loop.index0 < 3 else (loop.index0 ~ ' years back') }}{% else %}{{ period_label(period, st) }}{% endif %}</th>{% endfor %}</tr>
+  {% for row in grid %}
+  <tr><td><b>{{ row.scanner.name }}</b>{% if period == 'survey' %}<br><span class="muted" style="font-size:12px">{% if row.scanner.survey_date %}survey date {{ row.scanner.survey_date.strftime('%b %d') }}{% else %}no survey date: calendar year (<a href="/equipment/{{ row.scanner.id }}">set</a>){% endif %}</span>{% endif %}</td>
+    {% for c in row.cells %}
+    <td><a href="/reviews/{{ row.scanner.id }}?period={{ period }}&d={{ c.start | d }}" style="text-decoration:none">
+      {% for r, lab in [('tech', 'Tech'), ('physician', 'MD'), ('physicist', 'Physics')] if r in row.roles or r in c.signed %}
+        <span class="sig {{ 'ok' if r in c.signed else ('stale' if c.stale else 'no') }}">{{ '✓' if r in c.signed else '·' }} {{ lab }}</span>
+      {% endfor %}</a></td>
+    {% endfor %}
+  </tr>
+  {% endfor %}
+</table></div>
+{% if can('sign_period') and bulk_start %}
+<form method="post" action="/reviews/bulk-sign" class="card" style="margin-top:14px;border-left:4px solid var(--pass)">
+  <input type="hidden" name="period" value="{{ period }}"><input type="hidden" name="d" value="{{ bulk_start | d }}">
+  <b>Sign all machines with no exceptions for {{ "each machine's last completed survey year" if period == 'survey' else period_label(period, bulk_start) }}</b> as {{ user.display }}.
+  <span class="muted">Machines with missed tests, unreviewed warnings or failures, or open faults are skipped and listed for individual review.</span><br>
+  <input type="text" name="comment" placeholder="Comment (optional)" style="width:50%;margin:6px 0">
+  <label><input type="checkbox" name="attest" value="1" required> I have reviewed the QC records for these machines.</label>
+  <button class="btn primary">Sign all with no exceptions</button>
+</form>{% endif %}
+<p class="muted">Physicists sign a survey year for each machine, running from the anniversary of its annual survey date (set on the equipment page; calendar year if not set).
+Physician (MD) sign-off is only expected for mammography units (set by <code>signoff_modalities</code> in the config). Yellow means a signature was invalidated because a record changed after signing.</p>
+{% endblock %}

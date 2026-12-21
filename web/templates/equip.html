@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Mammo EQUIP{% endblock %}
+{% block content %}
+<h1>Mammography EQUIP</h1>
+<p class="muted">FDA's Enhancing Quality Using the Inspection Program asks three things at the MQSA inspection: a procedure for clinical image quality corrective action,
+  QC records kept and reviewed by the <b>lead interpreting physician</b>, and that physician's oversight of corrective action. This page keeps the evidence:
+  the lead interpreting physician signs each unit's quarter (as Physician on the quarterly review), and image-quality problems found in clinical images are logged with their corrective action.
+  <a href="/equip/summary">Printable inspection summary</a>.</p>
+<h2>Lead interpreting physician quarterly QC review</h2>
+<div class="tbl"><table><tr><th>Unit</th>{% for st, en in periods %}<th>{{ period_label('quarter', st) }}</th>{% endfor %}</tr>
+{% for r in grid %}<tr><td><a href="/scanners/{{ r.s.id }}">{{ r.s.name }}</a></td>
+  {% for c in r.cells %}<td>{% if c.review %}<span class="sig ok">signed {{ c.review.signed_at | d }}</span><br><span class="muted">{{ c.review.signer_display }}</span>
+    {% elif c.current %}<span class="muted">in progress</span>{% else %}<a class="sig stale" href="/reviews/{{ r.s.id }}?period=quarter&d={{ c.start | d }}">needs signature</a>{% endif %}
+    <br><span class="muted">{{ 'all QC done' if c.complete else c.missed ~ ' QC missed' }} · {{ c.fails }} fail{{ '' if c.fails == 1 else 's' }}{% if c.open %}, <b>{{ c.open }} open</b>{% endif %}</span></td>{% endfor %}</tr>
+{% else %}<tr><td class="muted">No mammography units.</td></tr>{% endfor %}</table></div>
+
+<h2 id="iq">Clinical image quality feedback</h2>
+<div class="tbl"><table><tr><th>Date</th><th>Unit</th><th>Technologist</th><th>Problem</th><th>Corrective action</th></tr>
+{% for r in iq %}<tr class="{{ '' if r.closed_at else 'r-warn' }}"><td>{{ r.at | d }}</td><td>{{ cfg.scanners[r.equipment_id].name if r.equipment_id in cfg.scanners else '' }}</td><td>{{ r.technologist or '' }}</td>
+  <td><b>{{ r.deficiency }}</b> {{ r.description or '' }}<br><span class="muted">{{ r.accession or '' }} · reported by {{ r.reported_by }}</span></td>
+  <td>{% if r.closed_at %}{{ r.corrective_action }}<br><span class="muted">{{ r.closed_by }} {{ r.closed_at | d }}</span>{% elif can('service_log') %}
+    <form method="post" action="/equip/iq/{{ r.id }}/close"><input type="text" name="corrective_action" placeholder="What was done (e.g. reviewed with tech, repeat)" required style="width:260px"> <button class="btn small">Close</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">None logged.</td></tr>{% endfor %}</table></div>
+{% if can('service_log') %}
+<form method="post" action="/equip/iq" class="card" style="margin-top:10px"><b>Log an image quality problem</b>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
+  <select name="equipment_id">{% for s in units %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select>
+  <input type="date" name="date"><input type="text" name="technologist" placeholder="Technologist"><input type="text" name="accession" placeholder="Accession (no names)">
+  <select name="deficiency">{% for d in deficiencies %}<option>{{ d }}</option>{% endfor %}</select>
+  <input type="text" name="description" placeholder="Description" style="width:260px"><input type="text" name="corrective_action" placeholder="Corrective action (if done)" style="width:240px">
+  <button class="btn primary">Log</button></div></form>{% endif %}
+{% endblock %}

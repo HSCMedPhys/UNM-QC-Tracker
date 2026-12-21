@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Technologist quick-start{% endblock %}
+{% block head %}<style>@media print { body { display:block; font-size:12px; } main { padding:0; } .qs h2 { margin-top:10px; } }
+  .qs ol li { margin:4px 0; } .qs { max-width:780px; }</style>{% endblock %}
+{% block content %}
+<div class="qs">
+<p class="noprint"><button class="btn" data-print>Print</button></p>
+<h1>{{ APP_NAME }}: technologist quick-start</h1>
+<p class="muted">{{ cfg.site_name }} · one page · keep at the scanner</p>
+
+<h2>1. Daily / weekly phantom QC (CT, MRI, mammography, NM, PET, DR)</h2>
+<ol>
+  <li>Open the <b>protocol card</b> for the test (machine page → test name → "protocol card"). It shows the phantom set-up photo and the scan protocol.</li>
+  <li>Set up and scan the phantom exactly as on the card. Send the images to PACS as usual.</li>
+  <li>The result appears in a few minutes on the dashboard. You don't need to measure anything.</li>
+  <li>Green ✓ = done. Amber ▲ = warning: the physicist will review it, and you can keep scanning patients.</li>
+  <li>Red ✕ = <b>fail</b>: open the result and follow the <b>"First failure: what to do now"</b> box. It usually means re-position and repeat once.
+    Record the repeat with one of the quick reasons, for example: <i>{{ reasons[:3] | join('; ') }}</i>.</li>
+  <li>If the repeat fails too: stop using the machine for the affected exams, tell the physicist, and <b>Log a fault</b> on the result page.</li>
+</ol>
+
+<h2>2. Checklists (monitor QC, visual checks, MQSA tests)</h2>
+<ol>
+  <li>Machine page → <b>Enter results</b> next to the checklist. It works on a tablet.</li>
+  <li>Settings are pre-filled from the last entry: check them. Pass/fail items are never pre-filled; tick each one yourself.</li>
+  <li>The grey "last" hint shows the previous value. Press <b>Submit</b>. A mistake can be corrected later with a reason (it's recorded).</li>
+</ol>
+
+<h2>3. Monthly sign-off</h2>
+<ol>
+  <li>Menu → <b>Reviews &amp; sign-off</b>. Open last month for each of your machines, check it, tick the box, and sign.</li>
+  <li>Comments: type <b>@name</b> to notify someone (for example @physicist).</li>
+</ol>
+
+<h2>4. Where to look</h2>
+<ul>
+  <li><b>Notifications</b> (menu, red number): failures, missed daily QC, mentions. Choose what is e-mailed under Account → Alert settings.</li>
+  <li><b>Wall display</b>: full-screen status board for a department screen.</li>
+  <li>Images not matched to a machine go to <b>Unassigned</b>. Tell the physicist if your QC isn't showing up.</li>
+  <li>Press <kbd>?</kbd> anywhere for keyboard shortcuts. Every page has a <b>? Help</b> link at the top right.</li>
+</ul>
+<p class="muted">Questions: your medical physicist. This system runs only on the hospital network.</p>
+</div>
+{% endblock %}

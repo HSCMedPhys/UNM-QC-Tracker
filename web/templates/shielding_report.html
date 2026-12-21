@@ -1,0 +1,16 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Shielding inspection report {{ year }}</title>
+<style>body { font:12px/1.4 system-ui, sans-serif; margin:24px; } h1 { font-size:20px; margin:0; } h2 { font-size:14px; margin:18px 0 6px; border-bottom:1px solid #999; }
+table { width:100%; border-collapse:collapse; } th, td { border:1px solid #bbb; padding:4px 6px; text-align:left; } th { background:#f0f0f0; } .bad { color:#b00; font-weight:700; }
+.toolbar { margin-bottom:12px; } @media print { .toolbar { display:none; } }</style></head><body>
+<div class="toolbar"><button id="print-btn">Print / Save as PDF</button> {% for y in [year - 1, year, year + 1] %}<a href="?year={{ y }}&site={{ site }}">{{ y }}</a> {% endfor %} <a href="/shielding">← back</a></div>
+<h1>{{ cfg.site_name }}: protective garment inspection report {{ year }}{% if site %} — {{ site }}{% endif %}</h1>
+<p>Generated {{ generated | dt }} by {{ user.display }}. Inventory in service: {{ n_inv }}. Inspected this year: {{ insp | map(attribute=1) | map(attribute='id') | unique | list | length }}.
+  Failed: {{ insp | selectattr('0.result', 'equalto', 'fail') | list | length }}. Not inspected: <span class="{{ 'bad' if not_insp }}">{{ not_insp | length }}</span>.</p>
+<p style="font-size:11px">Criteria: {{ REJECT_HELP }}</p>
+<h2>Inspections</h2>
+<table><tr><th>Tag</th><th>Type</th><th>mm Pb</th><th>Location</th><th>Date</th><th>Method</th><th>Result</th><th>Defect</th><th>Action</th><th>Inspector</th></tr>
+{% for i, g in insp %}<tr><td>{{ g.tag }}</td><td>{{ GARMENT_KINDS.get(g.kind, g.kind) }}</td><td>{{ g.lead_mm or '' }}</td><td>{{ g.site or '' }} {{ g.location or '' }}</td><td>{{ i.at | d }}</td><td>{{ i.method }}</td>
+  <td class="{{ 'bad' if i.result == 'fail' }}">{{ i.result }}</td><td>{{ (i.defect_mm2 ~ ' mm² ' ~ (i.defect_location or '')) if i.defect_mm2 else '' }}</td><td>{{ i.action or '' }}</td><td>{{ i.inspector }}</td></tr>{% endfor %}</table>
+<h2>Not inspected in {{ year }}</h2>
+<table><tr><th>Tag</th><th>Type</th><th>Location</th></tr>{% for g in not_insp %}<tr><td>{{ g.tag }}</td><td>{{ GARMENT_KINDS.get(g.kind, g.kind) }}</td><td>{{ g.site or '' }} {{ g.location or '' }}</td></tr>{% else %}<tr><td colspan="3">None</td></tr>{% endfor %}</table>
+<script src="/static/print.js"></script></body></html>

@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{{ cfg.site_name }}{% endblock %} · {{ APP_NAME }}</title>
+<style>
+  /* UNM branding: Cherry #BA0C2F and Lobo Gray #63666A */
+  :root { --bg:#f3f3f4; --card:#ffffff; --ink:#222426; --muted:#63666a; --line:#dfe0e2;
+          --pass:#2e7d4f; --warn:#c27c0e; --fail:#b8322a; --error:#6d3fa8; --info:#4a4d51;
+          --unm-red:#BA0C2F; --unm-gray:#63666A;
+          --side:#3f4245; --side-ink:#e3e4e6; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.5 "Segoe UI", "Helvetica Neue", Arial, sans-serif; background:var(--bg); color:var(--ink);
+         display:grid; grid-template-columns:232px 1fr; min-height:100vh; }
+  header { background:var(--side); color:#fff; padding:18px 0; display:flex; flex-direction:column; gap:2px;
+           position:sticky; top:0; height:100vh; overflow-y:auto; }
+  header a { color:var(--side-ink); text-decoration:none; padding:7px 20px; display:block; border-left:3px solid transparent; }
+  header a:hover { color:#fff; background:rgba(255,255,255,.05); border-left-color:var(--unm-red); }
+  header .brand { font-weight:600; color:#fff; font-size:17px; letter-spacing:.02em; padding:0 20px 2px; border:0; }
+  header .logo { display:block; background:#fff; margin:-18px 0 14px; padding:16px 18px 14px; border:0; border-bottom:4px solid var(--unm-red); }
+  header .logo:hover { background:#fff; border-left-color:transparent; }
+  header .logo img { display:block; width:100%; max-width:196px; height:auto; }
+  header .site-name { color:#c4c6c9; font-size:12px; padding:0 20px 16px; }
+  header a.on { color:#fff; background:rgba(255,255,255,.10); border-left-color:var(--unm-red); }
+  header details.grp > summary { color:#b5b7ba; font-size:11px; text-transform:uppercase; letter-spacing:.08em; padding:12px 20px 4px;
+           cursor:pointer; list-style:none; display:flex; justify-content:space-between; }
+  header details.grp > summary::-webkit-details-marker, header .menu-btn::-webkit-details-marker { display:none; }
+  header details.grp > summary::after { content:"+"; font-size:13px; } header details.grp[open] > summary::after { content:"\2212"; }
+  header details.grp > summary:hover { color:#fff; }
+  header .menu-btn, header .menu-toggle { display:none; }
+  header .sp { flex:1; min-height:18px; }
+  header .who { font-size:12px; }
+  .badge { display:inline-block; min-width:18px; padding:0 6px; border-radius:9px; background:var(--fail); color:#fff; font-size:11px; text-align:center; }
+  main { max-width:1280px; margin:0 auto; padding:22px; }
+  h1 { font-size:22px; margin:0 0 4px; } h2 { font-size:17px; margin:26px 0 10px; } .muted { color:var(--muted); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(330px,1fr)); gap:16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:4px; padding:16px; }
+  .card.s-fail { border-left:5px solid var(--fail); } .card.s-warn { border-left:5px solid var(--warn); } .card.s-pass { border-left:5px solid var(--pass); }
+  table { width:100%; border-collapse:collapse; background:var(--card); }
+  th, td { padding:7px 9px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+  th { font-size:12px; text-transform:uppercase; letter-spacing:.03em; color:var(--muted); font-weight:600; }
+  .tbl { border:1px solid var(--line); border-radius:4px; overflow:hidden; }
+  .pill { display:inline-block; padding:0 7px; border-radius:3px; font-size:12px; font-weight:600; color:#fff; letter-spacing:.02em; }
+  .pill.pass::before, .pill.done::before { content:"\2713\00a0"; } .pill.warn::before, .pill.due::before { content:"\25B2\00a0"; font-size:9px; }
+  .pill.fail::before, .pill.overdue::before, .pill.error::before { content:"\2715\00a0"; }
+  .pill.pass { background:var(--pass); } .pill.warn { background:var(--warn); } .pill.fail { background:var(--fail); }
+  .pill.error { background:var(--error); } .pill.info, .pill.missing, .pill.pending { background:#9aa3b5; }
+  .pill.done { background:var(--pass); } .pill.due { background:var(--warn); } .pill.overdue { background:var(--fail); } .pill.on_demand { background:#9aa3b5; }
+  tr.r-fail td { background:#fdecec; } tr.r-warn td { background:#fff7e0; }
+  a { color:var(--info); }
+  .btn { display:inline-block; border:1px solid var(--line); background:var(--card); padding:6px 12px; border-radius:3px; cursor:pointer; font:inherit; color:var(--ink); text-decoration:none; }
+  .btn.primary { background:var(--unm-red); border-color:var(--unm-red); color:#fff; }
+  .btn.primary:hover { background:#9a0a27; border-color:#9a0a27; }
+  a { color:#9a0a27; }
+  h1 { border-bottom:0; }
+  .btn.danger { color:var(--fail); }
+  input[type=text], input[type=number], input[type=password], select, textarea { font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:6px; }
+  textarea { width:100%; }
+  .row { display:flex; gap:20px; flex-wrap:wrap; } .row > * { flex:1; min-width:300px; }
+  .charts { display:grid; grid-template-columns:repeat(auto-fill,minmax(400px,1fr)); gap:14px; }
+  .chart-card { background:var(--card); border:1px solid var(--line); border-radius:4px; padding:10px 12px; }
+  .chart-card h3 { font-size:13px; margin:0 0 4px; } .chart-card .tol { font-size:11px; color:var(--muted); }
+  img.overlay { max-width:100%; border-radius:8px; background:#000; }
+  .flash { padding:10px 14px; border-radius:8px; background:#eef4ff; border:1px solid #c9dafc; margin-bottom:14px; }
+  .err { background:#fdecec; border-color:#f5c2c2; }
+  dl.kv { display:grid; grid-template-columns:max-content 1fr; gap:3px 14px; margin:0; font-size:13px; } dl.kv dt { color:var(--muted); }
+  form.inline { display:inline; }
+  .lock { background:#eef1f6; border:1px solid #cfd6e4; padding:10px 14px; border-radius:8px; margin-bottom:14px; }
+  .void { background:#f3e8ff; border:1px solid #d8c2f5; padding:10px 14px; border-radius:8px; margin-bottom:14px; }
+  .sig { display:inline-block; padding:2px 8px; border-radius:10px; font-size:12px; margin:1px; }
+  .btn.small { padding:2px 8px; font-size:12px; margin-top:3px; }
+  .sites { display:flex; gap:8px; flex-wrap:wrap; margin:10px 0 16px; }
+  .site { background:#fff; border:1px solid var(--line); border-radius:8px; padding:8px 12px; color:var(--ink); text-decoration:none; }
+  .site.on { border-color:var(--info); box-shadow:0 0 0 1px var(--info); }
+  .site .dots { margin-left:6px; }
+  .views { display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin:4px 0 8px; }
+  .view { padding:5px 12px; border:1px solid var(--line); border-radius:6px; background:#fff; color:var(--ink); text-decoration:none; font-size:14px; }
+  .view.on { background:var(--info); border-color:var(--info); color:#fff; }
+  .focus { margin:0 0 6px; font-size:14px; }
+  .vals .val { display:inline-block; margin:1px 10px 1px 0; font-size:13px; white-space:nowrap; }
+  .vals .v-warn b { color:#8a6400; } .vals .v-fail b { color:var(--fail); }
+  a.chip { display:inline-block; margin:2px 8px 2px 0; font-size:13px; color:var(--ink); text-decoration:none; white-space:nowrap; }
+  .pinform { margin-top:4px; text-align:right; }
+  .mytiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:12px; margin-top:10px; align-items:start; }
+  .mytile { background:#fff; border:1px solid var(--line); border-radius:8px; padding:10px 12px; min-width:0; }
+  .mytile.wide { grid-column:span 2; }
+  .tilebox { position:relative; height:240px; }
+  .mytile h3 { margin:0 0 2px; font-size:14px; }
+  .mytile.stat { display:flex; flex-direction:column; gap:2px; text-decoration:none; color:var(--ink); border-left:4px solid var(--info); }
+  .mytile.stat.hot { border-left-color:var(--fail); }
+  .mytile.stat b { font-size:30px; line-height:1.1; }
+  .mytile.stat .lab { font-weight:600; font-size:14px; }
+  .mytile .row-link { display:flex; justify-content:space-between; gap:8px; padding:4px 0; border-bottom:1px solid var(--line); color:var(--ink); text-decoration:none; font-size:14px; }
+  .mytile .row-link:hover { background:#f4f2ee; }
+  .mytile .v-warn { color:#8a6400; } .mytile .v-fail, .mytile .v-error { color:var(--fail); }
+  .tilebuilder { border-top:1px solid var(--line); padding-top:10px; }
+  .tb-row { display:flex; gap:14px; flex-wrap:wrap; margin-bottom:8px; }
+  @media (max-width: 700px) { .mytile.wide { grid-column:auto; } }
+  .cust td, .cust th { vertical-align:top; }
+  .cust .order { width:52px; }
+  .checks label { display:inline-block; margin:2px 14px 2px 0; white-space:nowrap; }
+  nav.sub { display:flex; gap:14px; margin:0 0 14px; flex-wrap:wrap; }
+  .exp { color:var(--fail); font-weight:600; } .soon { color:#8a6400; font-weight:600; }
+  /* checklist entry: big touch targets for tablets */
+  .seg { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .seg input { position:absolute; opacity:0; width:1px; height:1px; }
+  .seg label { padding:10px 18px; cursor:pointer; background:#fff; user-select:none; min-width:84px; text-align:center; }
+  .seg input:checked + label.p { background:var(--pass); color:#fff; } .seg input:checked + label.f { background:var(--fail); color:#fff; }
+  .seg input:focus-visible + label { outline:2px solid var(--info); }
+  .formitem { display:flex; gap:14px; align-items:center; justify-content:space-between; padding:12px 14px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  .formitem .lbl { flex:1; min-width:240px; } .formitem .help { color:var(--muted); font-size:12px; }
+  .formitem input[type=number] { width:140px; font-size:16px; padding:9px; } .formitem select, .formitem textarea { font-size:16px; padding:8px; }
+  .builder td { padding:4px; } .builder input[type=text] { width:100%; } .builder input.n { width:64px; }
+  @media (max-width: 900px) {
+    body { display:block; }
+    header { position:sticky; top:0; height:auto; flex-direction:row; flex-wrap:wrap; align-items:center; padding:8px 10px; z-index:40; }
+    header .logo { margin:-8px 0 -8px -10px; padding:8px 10px; border-bottom:0; } header .logo img { width:auto; height:30px; content:url(/static/unm_mark.png); }
+    header .brand { padding:4px 10px; } header .site-name, header .sp, header .who { display:none; }
+    header .menu-btn { display:block; margin-left:auto; cursor:pointer; color:#fff; border:1px solid #ffffff55; border-radius:6px; padding:6px 14px; }
+    header .menu-toggle:focus-visible + .menu-btn { outline:2px solid var(--unm-red); }
+    header nav.side { display:none; position:absolute; right:10px; top:50px; width:min(300px, 92vw); max-height:80vh; overflow-y:auto;
+           background:var(--side); border-radius:8px; padding:8px 0; box-shadow:0 10px 30px #0006; }
+    header .menu-toggle:checked ~ nav.side { display:block; }
+    header .menu-toggle { display:block; position:absolute; opacity:0; width:1px; height:1px; }
+    main { padding:12px; }
+    .grid, .charts { grid-template-columns:1fr; }
+    .row > * { min-width:100%; }
+    .btn { padding:10px 14px; }
+    th, td { padding:8px 6px; }
+    .tbl { overflow-x:auto; }
+  }
+  @media print { header, .noprint { display:none; } }
+  :root { --pass:{{ cfg.web.get('status_colors', {}).get('pass', '#2e7d4f') }}; --warn:{{ cfg.web.get('status_colors', {}).get('warn', '#c27c0e') }}; --fail:{{ cfg.web.get('status_colors', {}).get('fail', '#b8322a') }}; }
+  .tiles { display:flex; gap:10px; flex-wrap:wrap; margin:6px 0 16px; }
+  .tile { flex:1; min-width:170px; background:var(--card); border:1px solid var(--line); border-radius:4px; padding:10px 14px; color:var(--muted); text-decoration:none; }
+  .tile b { display:block; font-size:24px; color:var(--ink); font-weight:600; } .tile.hot { border-left:5px solid var(--warn); } .tile.hot b { color:var(--ink); }
+  .firstfail { background:#fff6e5; border:1px solid #f0d49a; border-left:5px solid var(--warn); padding:10px 14px; border-radius:4px; margin-bottom:14px; }
+  .firstfail.again { background:#fdecec; border-color:#f5c2c2; border-left-color:var(--fail); }
+  .firstfail ol { margin:6px 0 8px 18px; padding:0; } .firstfail li { margin:2px 0; }
+  .chips { margin-top:6px; display:flex; flex-wrap:wrap; gap:6px; }
+  .chip-btn { font:inherit; font-size:12px; padding:3px 9px; border:1px solid var(--line); border-radius:12px; background:#fff; cursor:pointer; color:var(--ink); }
+  .chip-btn:hover { border-color:var(--info); color:var(--info); }
+  .comment { background:var(--card); border:1px solid var(--line); border-radius:4px; padding:8px 12px; margin-bottom:6px; }
+  .comment.repeat { border-left:4px solid var(--warn); } .comment:target { box-shadow:0 0 0 2px var(--info); }
+  b.at { color:var(--info); }
+  details.pagehelp { float:right; margin:0 0 8px 12px; max-width:380px; font-size:13px; }
+  details.pagehelp > summary { cursor:pointer; color:var(--info); list-style:none; text-align:right; }
+  details.pagehelp > summary::-webkit-details-marker { display:none; }
+  details.pagehelp[open] > div { background:var(--card); border:1px solid var(--line); border-radius:4px; padding:8px 12px; margin-top:4px; }
+  details.pagehelp ul { margin:4px 0; padding-left:18px; }
+  #keyhelp { display:none; position:fixed; inset:0; background:#0007; z-index:90; align-items:center; justify-content:center; }
+  #keyhelp.on { display:flex; } #keyhelp > div { background:#fff; border-radius:8px; padding:18px 24px; min-width:320px; }
+  kbd { display:inline-block; border:1px solid var(--line); border-bottom-width:2px; border-radius:3px; padding:0 5px; font:12px ui-monospace, monospace; background:#fafafa; }
+  tr.kb-on td { background:#f8e7ea !important; }
+  tr[data-href] { cursor:pointer; }
+  .sig.ok { background:#dcf3e4; color:#126b39; } .sig.no { background:#f1f2f5; color:#8a93a5; } .sig.stale { background:#fff2cc; color:#8a6400; }
+</style>
+{% block head %}{% endblock %}
+</head>
+<body>
+<header>
+  <a class="logo" href="/" aria-label="The University of New Mexico, home"><img src="/static/unm_lockup.png" alt="The University of New Mexico"></a>
+  <a class="brand" href="/">{{ APP_NAME }}</a>
+  <div class="site-name">{{ cfg.site_name }}</div>
+  {% if user %}
+  {% set path = request.url.path if request else '' %}
+  {% set phys = user.role != 'tech' %}
+  {% set navgroups = [
+    ('Machines', [
+      ('/equipment', 'Equipment', True), ('/compare', 'Compare machines', phys), ('/upload', 'Upload DICOM', can('upload')),
+      ('/wall', 'Wall display', True)]),
+    ('Programs', [
+      ('/shielding', 'Lead aprons & shielding', True), ('/probes', 'Ultrasound probes', True),
+      ('/equip', 'Mammo EQUIP', phys), ('/corrective-actions', 'Corrective actions', True)]),
+    ('People & records', [
+      ('/staff', 'Staff, CE & experience', can('staff_view')), ('/documents', 'Documents', True),
+      ('/audit', 'Audit trail', can('physics')), ('/export.csv', 'Export CSV', phys)]),
+    ('Setup', [
+      ('/tests', 'Tests & limits', phys), ('/phantoms', 'Phantom builder', phys), ('/validation', 'Analysis validation', phys),
+      ('/notices', 'Notices & e-mails', can('physics')), ('/support', 'Support & self-test', can('physics')),
+      ('/users', 'Users', can('admin')), ('/help', 'Help & quick-start', True)]),
+  ] %}
+  <input type="checkbox" id="menu-toggle" class="menu-toggle" aria-label="Show menu">
+  <label for="menu-toggle" class="menu-btn">Menu</label>
+  <nav class="side">
+  <a href="/" class="{{ 'on' if path == '/' }}">Dashboard</a>
+  <a href="/notifications" class="{{ 'on' if path.startswith('/notifications') }}">Notifications {% if notif_count %}<span class="badge">{{ notif_count }}</span>{% endif %}</a>
+  <a href="/results" class="{{ 'on' if path.startswith('/results') }}">Results &amp; search</a>
+  <a href="/inbox" class="{{ 'on' if path.startswith('/inbox') }}">Unassigned {% if inbox_count %}<span class="badge">{{ inbox_count }}</span>{% endif %}</a>
+  <a href="/service" class="{{ 'on' if path.startswith('/service') }}">Service log {% if open_faults %}<span class="badge">{{ open_faults }}</span>{% endif %}</a>
+  <a href="/reviews" class="{{ 'on' if path.startswith('/reviews') }}">Reviews &amp; sign-off</a>
+  {% set sec = '/' ~ (path.split('/')[1] if path.count('/') else '') %}
+  {% for title, links in navgroups %}{% set shown = [] %}{% for l in links %}{% if l[2] %}{% set _ = shown.append(l) %}{% endif %}{% endfor %}{% if shown %}
+  {% set ns = namespace(here=false) %}{% for l in shown %}{% if l[0] == sec %}{% set ns.here = true %}{% endif %}{% endfor %}
+  <details class="grp" {{ 'open' if ns.here or (phys and title in ('Machines', 'Programs')) or (not phys and title == 'Machines') }}>
+    <summary>{{ title }}</summary>
+    {% for href, label, ok in shown %}<a href="{{ href }}" class="{{ 'on' if path == href or path.startswith(href + '/') }}">{{ label }}</a>{% endfor %}
+  </details>{% endif %}{% endfor %}
+  </nav>
+  <span class="sp"></span>
+  <a class="who" href="/account">{{ user.display }}<br>{{ ROLE_LABELS[user.role] }}</a>
+  <a class="who" href="/logout">Sign out</a>
+  {% endif %}
+</header>
+<main>
+{% if user and page_help %}<details class="pagehelp noprint"><summary>? Help</summary><div><b>{{ page_help[0] }}</b><ul>{% for l in page_help[1] %}<li>{{ l }}</li>{% endfor %}</ul>
+  <a href="/help">All help</a> · <a href="/help/quickstart">Tech quick-start</a> · press <kbd>?</kbd> for shortcuts</div></details>{% endif %}
+{% if flash_msg %}<div class="flash">{{ flash_msg }}</div>{% endif %}
+{% block content %}{% endblock %}
+</main>
+{% if user %}
+<div id="keyhelp" class="noprint"><div><b>Keyboard shortcuts</b>
+  <table style="margin-top:8px">
+    <tr><td><kbd>g</kbd> <kbd>d</kbd></td><td>Dashboard</td></tr><tr><td><kbd>g</kbd> <kbd>r</kbd></td><td>Results &amp; search</td></tr>
+    <tr><td><kbd>g</kbd> <kbd>s</kbd></td><td>Reviews &amp; sign-off</td></tr><tr><td><kbd>g</kbd> <kbd>n</kbd></td><td>Notifications</td></tr>
+    <tr><td><kbd>g</kbd> <kbd>u</kbd></td><td>Unassigned images</td></tr><tr><td><kbd>g</kbd> <kbd>w</kbd></td><td>Wall display</td></tr>
+    <tr><td><kbd>/</kbd></td><td>Search results</td></tr><tr><td><kbd>j</kbd> <kbd>k</kbd> <kbd>Enter</kbd></td><td>Move through a list and open</td></tr>
+    <tr><td><kbd>n</kbd> <kbd>p</kbd></td><td>Next / previous result of the same test</td></tr><tr><td><kbd>c</kbd></td><td>Write a comment</td></tr>
+    <tr><td><kbd>?</kbd></td><td>Show / hide this list</td></tr>
+  </table></div></div>
+<script src="/static/ui.js"></script>
+{% endif %}
+</body>
+</html>

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Notices{% endblock %}
+{% block content %}
+<h1>Notices and scheduled e-mails</h1>
+<p class="muted">Sent only through your internal mail relay{% if not email_on %} — <b>e-mail is currently off</b> (alerts.email.enabled); nothing is sent, but you can preview here{% endif %}.
+  The server checks every 5 minutes; each notice is sent once.</p>
+{% if can('admin') %}<form method="post" action="/notices/run"><button class="btn">Run due notices now</button></form>{% endif %}
+<div class="row">
+<div>
+<h2>Monitor reminders for tomorrow</h2>
+<p class="muted" style="font-size:13px">Sent at {{ cfg.alerts.get('monitor_reminder_hour', 15) }}:00 the day before to the monitor's contact e-mail (set it on the equipment page; home workstations too).</p>
+<div class="tbl"><table><tr><th>Monitor</th><th>Contact</th><th>Tests due</th></tr>
+{% for e, s, due in due %}<tr><td><a href="/equipment/{{ e.id }}">{{ e.name }}</a></td><td>{{ e.contact_email or '— (no reminder)' }}</td><td>{{ due | map(attribute='name') | join(', ') }}</td></tr>
+{% else %}<tr><td colspan="3" class="muted">No display tests due tomorrow.</td></tr>{% endfor %}</table></div>
+<h2>Manager summary (missed / failed display QC)</h2>
+<p class="muted" style="font-size:13px">Sent at {{ cfg.alerts.get('monitor_summary_hour', 8) }}:00 to alerts.email.managers.</p>
+<div class="tbl"><table><tr><th>Monitor</th><th>Problem</th></tr>
+{% for e, f in probs.failed %}<tr class="r-fail"><td>{{ e.name }}</td><td>failed: <a href="/sessions/{{ f.id }}">{{ cfg.protocols[f.protocol_id].name }} {{ f.when | dt }}</a></td></tr>{% endfor %}
+{% for e, p in probs.missed %}<tr class="r-warn"><td>{{ e.name }}</td><td>missed / overdue: {{ p.name }}</td></tr>{% endfor %}
+{% if not probs.failed and not probs.missed %}<tr><td colspan="2" class="muted">Nothing to report.</td></tr>{% endif %}</table></div>
+</div>
+<div>
+<h2>Monthly summary (preview of last month)</h2>
+<p class="muted" style="font-size:13px">Sent on the 1st at {{ cfg.alerts.get('monthly_report_hour', 6) }}:00 to alerts.email.monthly_to, with a CSV. <a href="/monthly-summary.csv">Download CSV</a></p>
+<pre class="card" style="white-space:pre-wrap;font-size:12px">{{ monthly_subject }}
+
+{{ monthly_body }}</pre>
+<h2>Physicist exceptions e-mail</h2>
+<p class="muted">Sent each morning at alerts.physics_digest_hour to alerts.email.physics, only when something needs attention.
+Today it would list {{ ex.failures | length }} failures to review, {{ ex.forecasts | length }} drifts toward a limit,
+{{ ex.signals | length }} unusual results and {{ ex.overdue | length }} overdue tests. Daily tests not received by
+alerts.missed_qc_hour go to each machine's contact instead.</p>
+<h2>Escalation</h2>
+<p class="muted" style="font-size:13px">{% if cfg.alerts.get('escalate_after_hours') is not none %}Failures with no corrective action after {{ cfg.alerts.escalate_after_hours }} h are e-mailed to the equipment's Biomed / vendor contact.{% else %}Automatic escalation is off (alerts.escalate_after_hours). You can still escalate from a result page.{% endif %}</p>
+<h2>Recently sent</h2>
+<div class="tbl"><table><tr><th>When</th><th>What</th><th>To</th></tr>
+{% for n in sent %}<tr><td>{{ n.sent_at | dt }}</td><td>{{ n.subject or n.key }}</td><td>{{ n.recipients or '' }}</td></tr>{% else %}<tr><td colspan="3" class="muted">Nothing yet.</td></tr>{% endfor %}</table></div>
+</div></div>
+{% endblock %}

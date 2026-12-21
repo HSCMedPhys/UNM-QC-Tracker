@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block title %}{{ d.name }} · Phantom builder{% endblock %}
+{% block head %}<style>
+  .pb-grid { display:grid; grid-template-columns:minmax(320px,600px) 1fr; gap:16px; align-items:start; }
+  @media (max-width:1100px) { .pb-grid { grid-template-columns:1fr; } }
+  .pb-stage { position:relative; background:#000; line-height:0; }
+  .pb-stage img { width:100%; display:block; image-rendering:auto; }
+  .pb-stage svg { position:absolute; inset:0; width:100%; height:100%; cursor:crosshair; }
+  .pb-roi { fill:rgba(15,111,106,.12); stroke:#3fd0c4; stroke-width:.6%; vector-effect:non-scaling-stroke; cursor:move; }
+  .pb-roi { stroke-width:2px; } .pb-roi.refine { stroke:#f2c14e; fill:rgba(242,193,78,.12); }
+  .pb-roi.sel { stroke:#ff5ea8; stroke-width:3px; }
+  .pb-halo { fill:none; stroke:#f2c14e; stroke-dasharray:3 3; stroke-width:1px; vector-effect:non-scaling-stroke; pointer-events:none; }
+  .pb-centre { stroke:#ff5ea8; stroke-width:1.5px; vector-effect:non-scaling-stroke; fill:none; pointer-events:none; }
+  .pb-label { fill:#fff; text-anchor:middle; paint-order:stroke; stroke:#000; stroke-width:2px; vector-effect:non-scaling-stroke; pointer-events:none; }
+  .pb-tools { display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin-bottom:8px; font-size:13px; }
+  .pb-table td, .pb-table th { padding:4px 5px; white-space:nowrap; } .pb-table input[type=text] { padding:3px 5px; }
+  tr.pb-sel td { background:#fff1f7; }
+  .pb-m { border:1px solid var(--line); border-radius:4px; padding:8px 10px; margin-bottom:8px; }
+  .pb-row { display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; }
+  .pb-row label { display:flex; flex-direction:column; font-size:11px; color:var(--muted); }
+  .pb-row.lim { margin-top:6px; }
+  .pb-tool { fill:rgba(94,168,255,.10); stroke:#5ea8ff; stroke-width:2px; vector-effect:non-scaling-stroke; cursor:move; }
+  .pb-tool.on, .pb-tline.on { stroke:#ff5ea8; }
+  .pb-tline { stroke:#5ea8ff; stroke-opacity:.75; vector-effect:non-scaling-stroke; pointer-events:none; }
+  .pb-handle { fill:#5ea8ff; stroke:#fff; stroke-width:1px; vector-effect:non-scaling-stroke; cursor:move; }
+  .pb-handle.pt { fill:#c4f25e; } .pb-handle.on { fill:#ff5ea8; }
+  .pb-tlabel { fill:#cfe6ff; }
+  .pb-m.pb-on { border-color:#ff5ea8; box-shadow:0 0 0 1px #ff5ea8; }
+  .pb-parts { margin-top:6px; width:auto; } .pb-parts td, .pb-parts th { padding:2px 4px; } .pb-row input[type=text], .pb-row select { padding:3px 5px; font-size:13px; }
+</style>{% endblock %}
+{% block content %}
+{% set edit = can('physics') %}
+{% set ref = d.ref_info or {} %}
+<p class="muted"><a href="/phantoms">← Phantom builder</a></p>
+<h1>{{ d.name }} <span class="muted">v{{ d.version }}</span>{% if not d.active %} <span class="pill info">Retired</span>{% endif %}</h1>
+{% if errors %}<div class="flash err">Not saved:<br>{% for e in errors %}{{ e }}<br>{% endfor %}</div>{% endif %}
+<p class="noprint"><a class="btn" href="/phantoms/{{ d.id }}/test">Test on the reference image</a>
+  {% if recent %}<form method="get" action="/phantoms/{{ d.id }}/test" style="display:inline">
+    <select name="session">{% for s in recent %}<option value="{{ s.id }}">#{{ s.id }} · {{ s.scanner_id }} · {{ s.when.strftime('%Y-%m-%d') }} · {{ s.protocol_id }}</option>{% endfor %}</select>
+    <button class="btn">Test on a stored scan</button></form>{% endif %}
+  <span class="muted" style="font-size:12px">Tests use the saved design.</span></p>
+
+<form id="pb-form" method="post" action="/phantoms/{{ d.id }}">
+<input type="hidden" name="rois_json" id="pb-rois-json"><input type="hidden" name="measures_json" id="pb-measures-json"><input type="hidden" name="tools_json" id="pb-tools-json">
+<span id="pb-typenames" hidden {% for k, v in measure_types.items() %}data-{{ k }}="{{ v[0] }}" {% endfor %}></span>
+<div id="pb" data-design="{{ design_json }}" data-edit="{{ '1' if edit else '0' }}">
+<div class="pb-grid">
+  <div class="card">
+    <h2 style="margin-top:0">1. Place ROIs on the reference</h2>
+    {% if edit %}<div class="pb-tools">
+      Click adds:
+      <label><input type="radio" name="pb_shape" value="circle" checked> circle r <input id="pb-r" type="text" value="5" style="width:44px"> mm</label>
+      <label><input type="radio" name="pb_shape" value="rect"> rectangle <input id="pb-w" type="text" value="20" style="width:40px"> × <input id="pb-h" type="text" value="20" style="width:40px"> mm</label>
+      <label><input type="checkbox" id="pb-refine" checked> re-centre on insert</label>
+    </div>{% endif %}
+    <div class="pb-stage">
+      <img id="pb-img" src="/phantoms/{{ d.id }}/ref.png?v={{ d.version }}" alt="Reference image">
+      <svg id="pb-svg" viewBox="-0.5 -0.5 {{ ref.cols or 256 }} {{ ref.rows or 256 }}" preserveAspectRatio="none"></svg>
+    </div>
+    <p class="muted" style="font-size:12px;margin:6px 0 0">Display contrast <input id="pb-contrast" type="range" min="40" max="300" value="100" style="vertical-align:middle">
+      · Drag an ROI to move it; arrow keys nudge the selected ROI (Shift = 1 mm), Delete removes it.
+      Positions are in mm from the phantom centre (+), so they work on any matrix size.</p>
+    <dl class="kv" style="margin-top:8px">
+      <dt>Reference</dt><dd>{{ ref.series or '—' }} · {{ ref.station or '' }} {{ ref.model or '' }}</dd>
+      <dt>Image</dt><dd>{{ ref.cols }} × {{ ref.rows }} px, {{ '%.3f' | format(ref.spacing[0]) if ref.spacing }} mm pixels, {{ ref.slices }} slice(s), using instance {{ ref.instance }}</dd>
+      <dt>Phantom</dt><dd>{% if d.anchor == 'image' %}ROIs placed from the image centre{% else %}found, {{ ref.diameter_mm }} mm across{% endif %}</dd>
+    </dl>
+  </div>
+  <div class="card">
+    <h2 style="margin-top:0">ROIs</h2>
+    <div style="overflow-x:auto"><table class="pb-table">
+      <thead><tr><th>Label</th><th>Key</th><th>Shape</th><th>X mm</th><th>Y mm</th><th>Size mm</th><th>Find (± mm)</th><th></th></tr></thead>
+      <tbody id="pb-rois"></tbody></table></div>
+    <p class="muted" style="font-size:12px">X is to the right and Y is down from the phantom centre. Re-centre finds the insert within the search margin on each scan
+      (use it for inserts and pins, not for background or uniformity regions). With three or more inserts that differ, the app also
+      corrects phantom rotation up to the limit below.</p>
+  </div>
+</div>
+
+<div class="card" style="margin-top:16px">
+  <h2 style="margin-top:0">2. Other tools: profiles, MTF, bar groups, low contrast, geometry</h2>
+  <p class="muted" style="font-size:13px;margin-top:0">For tests that are not a plain ROI: slice thickness and position from ramps or wedges,
+    spatial resolution from an edge, wire or bar groups, low-contrast detectability, and distances or angles between pins.
+    Add a tool, press “Place on image”, click on the reference, then drag to adjust. Tools move and rotate with the phantom like ROIs.</p>
+  {% if edit %}<p><select id="pb-tool-type">{% for k, v in tool_types.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+    <button type="button" class="btn" id="pb-add-tool">Add tool</button> <b id="pb-placing" style="color:#b0136b"></b></p>{% endif %}
+  <div id="pb-tools"></div>
+</div>
+
+<div class="card" style="margin-top:16px">
+  <h2 style="margin-top:0">3. Measurements and limits</h2>
+  {% if edit %}<p><button type="button" class="btn" id="pb-suggest">Suggest measurements</button>
+    <button type="button" class="btn" id="pb-add-measure">Add measurement</button> <span id="pb-suggest-note" class="muted"></span></p>{% endif %}
+  <div id="pb-measures"></div>
+  <p class="muted" style="font-size:12px">Limits: give low/high bounds, or a nominal value with ± warn / fail. Leave all blank to record without scoring.
+    Types: mean and SD of an ROI; SNR = mean/SD; difference A−B; contrast % = 100(A−B)/B; CNR = |A−B| / SD of B;
+    non-uniformity % = 100(max−min)/(max+min) over the listed ROIs (not for CT numbers near 0; use “largest deviation” there);
+    distance between two re-centred ROIs in mm; phantom diameter in mm; or any result of a tool above (choose “Result of a tool”). Trends, baselines and control charts work as for any test.</p>
+</div>
+
+<div class="card" style="margin-top:16px">
+  <h2 style="margin-top:0">4. Recognising the series and settings</h2>
+  <dl class="kv" style="row-gap:8px">
+    <dt>Name</dt><dd><input type="text" name="name" value="{{ d.name }}" required style="width:360px" {{ 'disabled' if not edit }}></dd>
+    <dt>Type</dt><dd><select name="modality" {{ 'disabled' if not edit }}>{% for k, v in modalities.items() %}<option value="{{ k }}" {{ 'selected' if d.modality == k }}>{{ v }}</option>{% endfor %}</select></dd>
+    <dt>Frequency</dt><dd><select name="frequency" {{ 'disabled' if not edit }}>{% for f in frequencies %}<option {{ 'selected' if d.frequency == f }}>{{ f }}</option>{% endfor %}</select></dd>
+    <dt>Description</dt><dd><input type="text" name="description" value="{{ d.description or '' }}" style="width:480px" {{ 'disabled' if not edit }}></dd>
+    {% set idf = d.identify or {} %}
+    <dt>Series description</dt><dd><input type="text" name="id_SeriesDescription" value="{{ idf.SeriesDescription or '' }}" style="width:360px" {{ 'disabled' if not edit }}>
+      <span class="muted" style="font-size:12px">pattern, not case-sensitive; e.g. <code>vendor.*qc</code>. Phantom-builder tests are checked
+      before the built-in ones, so keep the rule specific to this phantom's series.</span></dd>
+    <dt>Protocol name</dt><dd><input type="text" name="id_ProtocolName" value="{{ idf.ProtocolName or '' }}" style="width:360px" {{ 'disabled' if not edit }}></dd>
+    <dt>Station name</dt><dd><input type="text" name="id_StationName" value="{{ idf.StationName or '' }}" style="width:200px" {{ 'disabled' if not edit }}> <span class="muted" style="font-size:12px">usually blank; machines are chosen below</span></dd>
+    <dt>Image type</dt><dd><input type="text" name="id_ImageType" value="{{ idf.ImageType or '' }}" style="width:200px" {{ 'disabled' if not edit }}> <span class="muted" style="font-size:12px">e.g. <code>ORIGINAL</code></span></dd>
+    <dt>Slice measured</dt><dd><select name="slice" {{ 'disabled' if not edit }}>{% for k, v in slices.items() %}<option value="{{ k }}" {{ 'selected' if d.slice == k }}>{{ v }}</option>{% endfor %}</select>
+      instance <input type="text" name="instance" value="{{ d.instance or '' }}" style="width:50px" {{ 'disabled' if not edit }}></dd>
+    <dt>Position ROIs from</dt><dd><select name="anchor" {{ 'disabled' if not edit }}><option value="phantom">The phantom (found on each image)</option><option value="image" {{ 'selected' if d.anchor == 'image' }}>The image centre</option></select></dd>
+    <dt>Phantom is</dt><dd><select name="bright" {{ 'disabled' if not edit }}><option value="">Detect automatically</option><option value="1" {{ 'selected' if d.bright == true }}>Brighter than its surroundings</option><option value="0" {{ 'selected' if d.bright == false }}>Darker than its surroundings</option></select></dd>
+    <dt>Correct rotation up to</dt><dd><input type="text" name="max_rotation" value="{{ d.max_rotation }}" style="width:50px" {{ 'disabled' if not edit }}> degrees (0 = off)</dd>
+    <dt>Status</dt><dd><select name="active" {{ 'disabled' if not edit }}><option value="1">Active</option><option value="0" {{ 'selected' if not d.active }}>Retired (kept for old records)</option></select></dd>
+  </dl>
+</div>
+
+<div class="card" style="margin-top:16px">
+  <input type="hidden" name="assign_form" value="1">
+  <h2 style="margin-top:0">5. Machines that use this phantom</h2>
+  <div style="columns:3;column-gap:20px">
+  {% for e in equipment if e.modality == d.modality %}
+    <label style="display:block"><input type="checkbox" name="machines" value="{{ e.id }}" {{ 'checked' if d.id in (e.tests or []) }} {{ 'disabled' if not edit }}> {{ e.name }} <span class="muted">({{ e.site }})</span></label>
+  {% else %}<span class="muted">No active {{ MODALITIES.get(d.modality, d.modality) }} equipment.</span>{% endfor %}
+  </div>
+  {% for e in equipment if e.modality != d.modality and d.id in (e.tests or []) %}<input type="hidden" name="machines" value="{{ e.id }}">{% endfor %}
+  <p class="muted" style="font-size:12px">The machine's DICOM match (station name or serial number) decides which machine a series belongs to; the rules above decide that it is this phantom.</p>
+</div>
+
+{% if edit %}<p><button class="btn primary">Save phantom</button>
+  <span class="muted" style="font-size:12px">Saving makes a new version and is recorded in the audit trail. Results keep the version they were measured with.</span></p>{% endif %}
+</div>
+</form>
+{% if edit %}<form method="post" action="/phantoms/{{ d.id }}/delete" class="noprint"><button class="btn small danger" title="Only possible before it has any results">Delete this phantom</button></form>{% endif %}
+<script src="/static/phantom_builder.js"></script>
+{% endblock %}

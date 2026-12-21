@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Service log{% endblock %}
+{% block content %}
+<h1>Service log</h1>
+<form method="post" action="/service" class="card" style="margin-bottom:14px">
+  <select name="scanner_id">{% for s in cfg.scanners.values() %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select>
+  <select name="kind"><option value="fault">Fault</option><option value="service">Service visit</option><option value="note">Note</option></select>
+  <input type="text" name="description" placeholder="Description" style="width:50%" required>
+  <button class="btn primary">Add</button>
+</form>
+<div class="tbl"><table>
+  <tr><th>Opened</th><th>Scanner</th><th>Type</th><th>Description</th><th>Status</th></tr>
+  {% for e in events %}
+  <tr>
+    <td>{{ e.opened_at | dt }}<br><span class="muted">{{ e.opened_by or '' }}</span></td>
+    <td>{{ cfg.scanners[e.scanner_id].name if e.scanner_id in cfg.scanners else e.scanner_id }}</td>
+    <td>{{ e.kind }}</td>
+    <td>{{ e.description }}{% if e.session_id %} · <a href="/sessions/{{ e.session_id }}">QC result</a>{% endif %}</td>
+    <td>
+      {% if e.resolved_at %}Resolved {{ e.resolved_at | dt }} by {{ e.resolved_by }}<br><span class="muted">{{ e.resolution or '' }}</span>
+      {% else %}
+      <form method="post" action="/service/{{ e.id }}/resolve">
+        <input type="text" name="resolution" placeholder="Resolution"> <button class="btn">Resolve</button>
+      </form>
+      {% endif %}
+    </td>
+  </tr>
+  {% else %}<tr><td colspan="5" class="muted">No entries.</td></tr>{% endfor %}
+</table></div>
+{% endblock %}

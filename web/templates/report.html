@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>QC report – {{ scanner.name }} – {{ period_label(period, start) }}</title>
+<style>
+  body { font:12px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:#111; margin:24px; }
+  h1 { font-size:20px; margin:0; } h2 { font-size:14px; margin:18px 0 6px; border-bottom:1px solid #999; padding-bottom:2px; }
+  table { width:100%; border-collapse:collapse; } th, td { border:1px solid #bbb; padding:4px 6px; text-align:left; vertical-align:top; }
+  th { background:#f0f0f0; font-size:11px; } .muted { color:#666; } a { color:inherit; text-decoration:none; }
+  .pill { font-weight:700; text-transform:uppercase; } .pill.fail, .pill.error { color:#b00; } .pill.warn { color:#a66b00; } .pill.pass { color:#176b38; }
+  tr.r-fail td { background:#fde8e8; } tr.r-warn td { background:#fff6dc; }
+  .meta { display:flex; justify-content:space-between; margin:6px 0 4px; }
+  .toolbar { margin-bottom:14px; } @media print { .toolbar { display:none; } body { margin:0; } tr { page-break-inside:avoid; } }
+</style></head>
+<body>
+<div class="toolbar"><button id="print-btn">Print / Save as PDF</button> <a href="/reviews/{{ scanner.id }}?period={{ period }}&d={{ start | d }}">← back</a></div>
+<h1>{{ cfg.site_name }}: Quality control record</h1>
+<div class="meta"><div><b>{{ scanner.name }}</b> ({{ scanner.modality }}{% if scanner.location %}, {{ scanner.location }}{% endif %})<br>
+  Period: <b>{{ period_label(period, start) }}</b>, {{ start | d }} to {{ (end - timedelta(days=1)) | d }}</div>
+  <div style="text-align:right">Generated {{ generated | dt }} by {{ user.display }}<br><span class="muted">Record hash {{ current_hash[:16] }}</span></div></div>
+
+{% include "_period_body.html" %}
+
+<h2>Baselines in effect</h2>
+<table><tr><th>Test</th><th>Metric</th><th>Baseline</th><th>Set</th><th>By</th></tr>
+{% for b in baselines %}<tr><td>{{ cfg.protocols[b.protocol_id].name if b.protocol_id in cfg.protocols else b.protocol_id }}</td><td>{{ b.metric_key }}</td><td>{{ b.value | fmt(5) }}</td><td>{{ b.set_at | d }}</td><td>{{ b.set_by or '' }}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">None</td></tr>{% endfor %}</table>
+
+<h2>Change history (audit trail)</h2>
+<table><tr><th>When</th><th>User</th><th>Action</th><th>Detail / reason</th></tr>
+{% for a in trail if a.action not in ('report_viewed', 'login') %}<tr><td>{{ a.at | dt }}</td><td>{{ a.user }}</td><td>{{ a.action.replace('_', ' ') }}</td><td>{{ a.detail or '' }}{% if a.reason %} — reason: {{ a.reason }}{% endif %}{% if a.session_id %} (session {{ a.session_id }}){% endif %}</td></tr>
+{% else %}<tr><td colspan="4" class="muted">No changes recorded.</td></tr>{% endfor %}</table>
+<p class="muted" style="margin-top:16px">Tolerances are those configured for each test at the time of analysis and are shown on each result. Automated measurements were made by {{ APP_NAME }}; analysis versions are stored with each result.</p>
+<script src="/static/print.js"></script>
+</body></html>

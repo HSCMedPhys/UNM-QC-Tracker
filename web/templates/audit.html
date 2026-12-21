@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Audit trail{% endblock %}
+{% block content %}
+<h1>Audit trail</h1>
+<form class="card" style="margin-bottom:12px">
+  <select name="scanner"><option value="">All scanners</option>{% for s in cfg.scanners.values() %}<option value="{{ s.id }}" {% if s.id == scanner %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select>
+  <input type="text" name="user" placeholder="Username" value="{{ who }}">
+  <select name="days">{% for d in [7, 30, 90, 365, 3650] %}<option value="{{ d }}" {% if d == days %}selected{% endif %}>last {{ d }} days</option>{% endfor %}</select>
+  <button class="btn">Filter</button>
+  <a class="btn" href="/audit?scanner={{ scanner }}&user={{ who }}&days={{ days }}&format=csv">Download CSV</a>
+</form>
+<div class="tbl"><table>
+  <tr><th>When</th><th>User</th><th>Action</th><th>Scanner</th><th>Detail</th><th>Reason</th></tr>
+  {% for r in rows %}<tr><td>{{ r.at | dt }}</td><td>{{ r.user }}</td><td>{{ r.action.replace('_', ' ') }}</td><td>{{ r.scanner_id or '' }}</td>
+    <td>{{ r.detail or '' }}{% if r.session_id %} <a href="/sessions/{{ r.session_id }}">session {{ r.session_id }}</a>{% endif %}</td><td>{{ r.reason or '' }}</td></tr>
+  {% else %}<tr><td colspan="6" class="muted">No entries.</td></tr>{% endfor %}
+</table></div>
+<p class="muted">The audit trail is append-only: the app has no function to edit or delete entries.</p>
+{% endblock %}

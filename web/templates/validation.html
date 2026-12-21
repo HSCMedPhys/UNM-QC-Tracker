@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Validation{% endblock %}
+{% block content %}
+{% if rows is not none %}
+<h1>Analysis validation</h1>
+<p class="muted">Before clinical use, each automated analysis is checked on each scanner: the physicist measures the same phantom images by hand, confirms the ROIs sit on the right structures, and signs it off.
+At least {{ min_sessions }} sessions are recommended. Automated values should agree with manual ones within 10 % of the tolerance range.</p>
+<div class="tbl"><table>
+  <tr><th>Machine</th><th>Analysis</th><th>Sessions compared</th><th>Overlays checked</th><th>Agreement</th><th>Status</th></tr>
+  {% for r in rows %}
+  <tr><td>{{ r.s.name }}<br><span class="muted">{{ r.s.site }}</span></td><td><a href="/validation/{{ r.s.id }}/{{ r.p.id }}">{{ r.p.name }}</a></td>
+    <td>{{ r.sessions }} / {{ min_sessions }}</td><td>{{ r.overlays }}</td>
+    <td>{% if r.n_values %}{% if r.disagree %}<span class="pill warn">{{ r.disagree }} outside</span>{% else %}<span class="pill pass">all within</span>{% endif %}{% else %}<span class="muted">none yet</span>{% endif %}</td>
+    <td>{% if r.signoff %}<span class="pill pass">validated</span><br><span class="muted">{{ r.signoff.by }}, {{ r.signoff.at | d }}</span>{% elif r.ready %}<span class="pill due">ready to sign</span>{% else %}<span class="pill warn">not validated</span>{% endif %}</td></tr>
+  {% endfor %}
+</table></div>
+{% else %}
+{% set d = detail %}
+<p><a href="/validation">&larr; All analyses</a></p>
+<h1>{{ d.p.name }} on {{ d.s.name }}</h1>
+<p>{% if d.signoff %}<span class="pill pass">validated</span> by {{ d.signoff.by }} on {{ d.signoff.at | d }}: <i>{{ d.signoff.note }}</i>
+{% else %}<span class="pill warn">not validated</span> {{ d.sessions }} of {{ min_sessions }} recommended sessions compared, {{ d.overlays }} overlay check{{ '' if d.overlays == 1 else 's' }}.{% endif %}
+{% if can('physics') %} · <a href="/limits-suggest/{{ d.s.id }}/{{ d.p.id }}">Set limits from acceptance data</a>{% endif %}</p>
+
+<h2>Comparisons</h2>
+<div class="tbl"><table>
+  <tr><th>When</th><th>Session</th><th>Measurement</th><th>Automated</th><th>Manual</th><th>Difference</th><th>Agreement limit</th><th>By</th><th></th></tr>
+  {% for r in d.records if r.kind in ('value', 'overlay') %}
+  <tr class="{{ 'r-warn' if r.kind == 'value' and lim.get(r.id) and (r.auto_value - r.manual_value) | abs > lim[r.id] }}">
+    <td>{{ r.at | dt }}</td><td><a href="/sessions/{{ r.session_id }}">#{{ r.session_id }}</a></td>
+    {% if r.kind == 'value' %}
+    <td>{{ d.p.metrics[r.metric_key].label if r.metric_key in d.p.metrics else r.metric_key }}</td><td>{{ r.auto_value | fmt(4) }}</td><td>{{ r.manual_value | fmt(4) }}</td>
+    <td>{{ (r.auto_value - r.manual_value) | fmt(3) }}</td><td>± {{ lim.get(r.id, 0) | fmt(3) }}</td>
+    {% else %}<td colspan="5">ROI / overlay placement checked{% if r.note %}: {{ r.note }}{% endif %}</td>{% endif %}
+    <td>{{ r.by }}</td>
+    <td>{% if can('physics') %}<form class="inline" method="post" action="/validation/records/{{ r.id }}/void"><input type="text" name="reason" placeholder="reason" required style="width:90px"><button class="btn small">Void</button></form>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="9" class="muted">No comparisons yet. Open a recent result below and enter your manual measurements.</td></tr>{% endfor %}
+</table></div>
+
+<h2>Recent results to compare</h2>
+<div class="tbl"><table><tr><th>When</th><th>Result</th></tr>
+{% for x in recent %}<tr><td><a href="/sessions/{{ x.id }}">{{ x.when | dt }}</a></td><td><span class="pill {{ x.status }}">{{ L(x.status) }}</span></td></tr>
+{% else %}<tr><td colspan="2" class="muted">No images received yet for this analysis.</td></tr>{% endfor %}</table></div>
+
+{% if can('physics') %}
+<h2>Sign off</h2>
+<form method="post" action="/validation/{{ d.s.id }}/{{ d.p.id }}/sign" class="card">
+  <p class="muted" style="margin-top:0">Your statement is stored with your name and the date and shown on reports. {% if not d.ready %}<b>Fewer than {{ min_sessions }} sessions or no overlay check so far.</b>{% endif %}</p>
+  <textarea name="statement" rows="3" required placeholder="e.g. Compared 3 weekly sessions with manual ROIs in ImageJ; all values within agreement limits; overlays correct. Accepted for clinical use."></textarea>
+  <button class="btn primary" style="margin-top:6px">Sign validation</button>
+</form>
+{% endif %}
+{% endif %}
+{% endblock %}

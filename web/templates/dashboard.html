@@ -1,0 +1,234 @@
+{% extends "base.html" %}
+{% block head %}{% if pins or built %}<script src="/static/chart.umd.min.js"></script>{% endif %}{% endblock %}
+{% block content %}
+<h1>{{ "Today's QC" if user.role == "tech" else ("Physics overview" if user.role in ("physicist", "admin") else "QC status") }}</h1>
+<div class="views">
+  {% for v in views %}<a class="view {{ 'on' if loop.index0 == active and not show_all }}" href="/?view={{ loop.index0 }}">{{ v.name }}</a>{% endfor %}
+  <a class="view {{ 'on' if show_all }}" href="/?all=1">Everything</a>
+  <a class="btn small" href="/dashboard/customize?view={{ active }}">Customize</a>
+</div>
+{% if focus %}<p class="focus">Showing <b>{{ focus }}</b> only · <a href="/?all=1">show everything</a></p>{% endif %}
+<p class="muted">As of {{ now | dt }}. Results arrive automatically from PACS; red means a failure, an analysis error, or QC that is overdue.</p>
+
+{% if summary | length > 1 or site %}
+<div class="sites">
+  <a class="site {{ 'on' if not site }}" href="/?site=">All sites</a>
+  {% for name, d in summary.items() %}
+  <a class="site {{ 'on' if site == name }}" href="/?site={{ name | urlencode }}"><b>{{ name }}</b>
+    <span class="dots">{% if d.fail %}<span class="pill fail">{{ d.fail }}</span>{% endif %}{% if d.warn %} <span class="pill warn">{{ d.warn }}</span>{% endif %}{% if d.pass %} <span class="pill pass">{{ d.pass }}</span>{% endif %}</span></a>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% for panel in panels %}
+{% if panel == 'todo' %}
+{% if todo %}
+<div class="card" style="margin-bottom:16px;border-top:4px solid var(--info)">
+  <b>To do today</b> <span class="muted">({{ todo | length }} test{{ '' if todo | length == 1 else 's' }} due or overdue{% if site %} at {{ site }}{% endif %})</span>
+  <table style="margin-top:6px">{% for r in todo %}<tr><td><span class="pill {{ r.due }}">{{ r.due }}</span></td><td>{{ r.scanner.name }}<br><span class="muted">{{ r.scanner.site }}</span></td>
+    <td>{{ r.protocol.name }}<br><span class="muted">{{ r.protocol.frequency }}{% if r.protocol.kind == 'image' %} · send the phantom images from the scanner to PACS{% endif %}</span></td>
+    <td>{% if r.protocol.kind == 'form' %}<a class="btn primary" href="/forms/{{ r.scanner.id }}/{{ r.protocol.id }}">Enter</a>{% endif %}</td></tr>{% endfor %}</table>
+</div>
+{% endif %}
+{% elif panel == 'tiles' %}
+<div class="tiles">
+  <a class="tile {{ 'hot' if recent_bad }}" href="#review"><b>{{ recent_bad | length }}</b> results awaiting review</a>
+  <a class="tile {{ 'hot' if forecasts }}" href="#forecasts"><b>{{ forecasts | length }}</b> trending toward a limit</a>
+  <a class="tile {{ 'hot' if signals }}" href="#signals"><b>{{ signals | length }}</b> unusual for that machine</a>
+  <a class="tile {{ 'hot' if overdue }}" href="#machines"><b>{{ overdue | length }}</b> tests overdue</a>
+  {% if signer_role %}<a class="tile {{ 'hot' if pending }}" href="/reviews"><b>{{ pending | length }}</b> machines awaiting your signature</a>{% endif %}
+  {% if can('physics') %}<a class="tile {{ 'hot' if not_validated }}" href="/validation"><b>{{ not_validated | length }}</b> analyses not yet validated</a>{% endif %}
+</div>
+{% elif panel == 'forecasts' %}
+{% if forecasts %}
+<div class="card" id="forecasts" style="margin-bottom:16px">
+  <b>Trending toward a limit</b> <span class="muted">(a clear straight-line drift over the last results reaches the next limit within 3 weeks of today; nothing has failed yet)</span>
+  <table style="margin-top:6px"><tr><th>Machine</th><th>Measurement</th><th>Now</th><th>Drift</th><th>Reaches</th><th>In about</th></tr>
+  {% for f in forecasts %}<tr><td><a href="/scanners/{{ f.scanner.id }}">{{ f.scanner.name }}</a></td><td>{{ f.metric }}<br><span class="muted">{{ f.protocol }}</span></td>
+    <td>{{ f.last_value | fmt(4) }} {{ f.units }}</td><td>{{ '%+.3g' | format(f.slope_per_week) }} {{ f.units }}/week</td>
+    <td><span class="pill {{ f.level }}">{{ L(f.level) }}</span> {{ f.limit | fmt(4) }}</td><td><b>{{ f.days | round(0) | int }} days</b></td></tr>{% endfor %}</table>
+</div>
+{% endif %}
+{% elif panel == 'signals' %}
+{% if signals %}
+<div class="card" id="signals" style="margin-bottom:16px">
+  <b>Unusual for that machine this week</b> <span class="muted">(control-chart rules on each machine's own history; still within tolerance unless marked)</span>
+  <table style="margin-top:6px"><tr><th>Machine</th><th>Measurement</th><th>Latest flagged</th><th>Machine's normal</th><th>Rule</th></tr>
+  {% for g in signals %}<tr><td>{{ g.scanner.name }}</td><td>{{ g.metric }}<br><span class="muted">{{ g.protocol }}</span></td>
+    <td><a href="/sessions/{{ g.session }}">{{ g.value | fmt(4) }} {{ g.units }}</a><br><span class="muted">{{ g.when | dt }}{% if g.count > 1 %} · {{ g.count }} flagged{% endif %}</span></td>
+    <td class="muted">{{ g.mean | fmt(4) }} ± {{ (3 * g.sd) | fmt(3) }}</td><td>{{ g.rules | join(', ') }}</td></tr>{% endfor %}</table>
+</div>
+{% endif %}
+{% elif panel == 'review' %}
+<div id="review" style="margin-bottom:16px">
+  <h2 style="margin-top:0">Awaiting {{ 'your ' if can('review_session') else '' }}review <span class="muted">(warnings, failures and errors not yet signed off)</span></h2>
+  <div class="tbl"><table>
+    <tr><th>When</th><th>Machine</th><th>Test</th><th>Result</th><th>Note</th></tr>
+    {% for s in recent_bad %}
+    <tr class="r-{{ s.status }}"><td><a href="/sessions/{{ s.id }}">{{ s.when | dt }}</a></td>
+      <td>{{ cfg.scanners[s.scanner_id].name if s.scanner_id in cfg.scanners else s.scanner_id }}</td>
+      <td>{{ cfg.protocols[s.protocol_id].name if s.protocol_id in cfg.protocols else s.protocol_id }}</td>
+      <td><span class="pill {{ s.status }}">{{ L(s.status) }}</span></td><td class="muted">{{ (s.error or '')[:90] }}</td></tr>
+    {% else %}<tr><td colspan="5" class="muted">Nothing waiting.</td></tr>{% endfor %}
+  </table></div>
+</div>
+{% elif panel == 'today' %}
+{% if today or user.role == "tech" %}
+<div class="card" style="margin-bottom:16px">
+  <b>Today's results</b> <span class="muted">({{ today | length }} so far)</span>
+  <table style="margin-top:6px">{% for s in today %}<tr><td><a href="/sessions/{{ s.id }}">{{ s.when | dt }}</a></td>
+    <td>{{ cfg.scanners[s.scanner_id].name if s.scanner_id in cfg.scanners else s.scanner_id }}</td>
+    <td>{{ cfg.protocols[s.protocol_id].name if s.protocol_id in cfg.protocols else s.protocol_id }}</td>
+    <td><span class="pill {{ s.status }}">{{ L(s.status) }}</span>{% if s.status in ('fail', 'error') %} <span class="muted">Follow your facility's QC-failure procedure and tell the physicist; open the result for details.</span>{% endif %}</td></tr>
+  {% else %}<tr><td class="muted">Nothing received yet today.</td></tr>{% endfor %}</table>
+</div>
+{% endif %}
+{% elif panel == 'pending' %}
+{% if pending %}
+{% if sign_period == 'survey' %}<div class="flash">Waiting for your {{ signer_role }} sign-off of the last survey year:
+  {% for p in pending %}<a href="/reviews/{{ p.scanner.id }}?period=survey&d={{ p.start | d }}">{{ p.scanner.name }}</a> <span class="muted">({{ period_label('survey', p.start) }})</span>{% if not loop.last %}, {% endif %}{% endfor %}</div>
+{% else %}<div class="flash">Waiting for your {{ signer_role }} sign-off for {{ period_label(sign_period, pending[0].start) }}:
+  {% for p in pending %}<a href="/reviews/{{ p.scanner.id }}?period={{ sign_period }}&d={{ p.start | d }}">{{ p.scanner.name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+{% endif %}
+{% elif panel == 'expiring' %}
+{% if expiring %}
+<div class="card" style="margin-bottom:16px">
+  <b>Expiring or overdue</b> <span class="muted">({{ n_expiring }})</span>
+  <table style="margin-top:6px">
+  {% for x in expiring %}<tr><td><span class="pill {{ 'fail' if x.state == 'expired' else 'warn' }}">{{ 'expired' if x.state == 'expired' else ('CE short' if x.state == 'short' else 'soon') }}</span></td>
+    <td>{{ x.kind }}</td><td><a href="{{ x.url }}">{{ x.who }}</a></td><td>{{ x.what }}</td><td>{{ x.expires | d if x.expires else '' }}</td></tr>{% endfor %}
+  </table>
+</div>
+{% endif %}
+{% elif panel == 'machines' %}
+{% if vw.machines == 'compact' %}
+<h2 id="machines">Machines</h2>
+<div class="tbl"><table>
+  <tr><th>Machine</th><th>Site</th><th>Tests</th></tr>
+  {% for c in cards %}<tr class="r-{{ c.worst }}"><td><span class="pill {{ c.worst }}">{{ L(c.worst) }}</span> <a href="/scanners/{{ c.scanner.id }}">{{ c.scanner.name }}</a><br><span class="muted">{{ MODALITIES.get(c.scanner.modality, c.scanner.modality) }}</span></td>
+    <td>{{ c.scanner.site }}</td>
+    <td>{% for r in c.rows %}<a class="chip" href="{{ '/sessions/%d' % r.last.id if r.last else '/scanners/' + c.scanner.id }}" title="{{ r.protocol.name }}: {{ r.last.status if r.last else 'never run' }}, {{ r.due.replace('_', ' ') }}"><span class="pill {{ r.last.status if r.last else 'none' }}">{{ L(r.last.status) if r.last else '–' }}</span> {{ r.protocol.name }}{% if r.due in ('due', 'overdue') %} <span class="pill {{ r.due }}">{{ r.due }}</span>{% endif %}</a> {% endfor %}</td></tr>
+  {% else %}<tr><td colspan="3" class="muted">No machines in this view. <a href="/dashboard/customize?view={{ active }}">Change the view</a></td></tr>{% endfor %}
+</table></div>
+{% elif vw.machines == 'cards' %}
+<div id="machines"></div>{% if not cards %}<p class="muted">No machines in this view. <a href="/dashboard/customize?view={{ active }}">Change the view</a></p>{% endif %}
+{% for site_name, cs in groups.items() %}
+{% if groups | length > 1 %}<h2>{{ site_name }}</h2>{% endif %}
+<div class="grid">
+{% for c in cs %}
+  <div class="card s-{{ c.worst }}">
+    <div style="display:flex;justify-content:space-between;align-items:baseline">
+      <h2 style="margin:0"><a href="/scanners/{{ c.scanner.id }}" style="color:inherit;text-decoration:none">{{ c.scanner.name }}</a></h2>
+      <span class="muted">{{ MODALITIES.get(c.scanner.modality, c.scanner.modality) }}</span>
+    </div>
+    <div class="muted" style="margin-bottom:8px">{{ c.scanner.location }}</div>
+    <table>
+      {% for r in c.rows %}
+      <tr>
+        <td>{{ r.protocol.name }}<br><span class="muted">{{ r.protocol.frequency }}</span></td>
+        <td>
+          {% if r.last %}<a href="/sessions/{{ r.last.id }}"><span class="pill {{ r.last.status }}">{{ L(r.last.status) }}</span></a>
+          <br><span class="muted">{{ r.last.when | dt }}</span>{% else %}<span class="muted">never run</span>{% endif %}
+        </td>
+        <td><span class="pill {{ r.due }}">{{ r.due.replace('_', ' ') }}</span>
+          {% if r.protocol.kind == 'form' and can('manual_entry') %}<br><a class="btn small" href="/forms/{{ c.scanner.id }}/{{ r.protocol.id }}">Enter</a>{% endif %}</td>
+      </tr>
+      {% else %}<tr><td class="muted">No tests assigned. <a href="/equipment/{{ c.scanner.id }}">Assign tests</a></td></tr>
+      {% endfor %}
+    </table>
+  </div>
+{% endfor %}
+</div>
+{% endfor %}
+
+{% endif %}
+{% elif panel == 'recent' %}
+<div id="recent" style="margin-bottom:16px">
+    <h2>Latest received</h2>
+    <div class="tbl"><table>
+      <tr><th>When</th><th>Scanner</th><th>Test</th><th>Result</th></tr>
+      {% for s in recent %}
+      <tr>
+        <td><a href="/sessions/{{ s.id }}">{{ s.when | dt }}</a></td>
+        <td>{{ cfg.scanners[s.scanner_id].name if s.scanner_id in cfg.scanners else s.scanner_id }}</td>
+        <td>{{ cfg.protocols[s.protocol_id].name if s.protocol_id in cfg.protocols else s.protocol_id }}</td>
+        <td><span class="pill {{ s.status }}">{{ L(s.status) }}</span></td>
+      </tr>
+      {% else %}<tr><td colspan="4" class="muted">No QC received yet.</td></tr>{% endfor %}
+    </table></div>
+  </div>
+{% elif panel == 'custom' %}
+<div class="card" id="custom" style="margin-bottom:16px">
+  <b>My tiles</b> <a class="muted" href="/dashboard/customize?view={{ active }}#tiles" style="margin-left:6px">add or change tiles</a>
+  {% if built %}
+  <div class="mytiles">
+  {% for t in built %}
+    {% if t.chart is defined %}
+    <div class="mytile chart{{ ' wide' if t.size == 'wide' }}">
+      <h3>{{ t.title }}</h3><div class="tol">{{ t.sub }}{% if t.detail %}{{ ' · ' if t.sub }}{{ t.detail }}{% endif %}</div>
+      {% if t.chart.datasets %}<div class="tilebox"><canvas data-tile='{{ t.chart | tojson }}'></canvas></div>
+      {% else %}<p class="muted">No data for this tile yet.</p>{% endif %}
+    </div>
+    {% elif t.kind == 'latest' %}
+    <div class="mytile list{{ ' wide' if t.size == 'wide' }}">
+      <h3>{{ t.title }}</h3><div class="tol">latest result on each machine</div>
+      {% for r in t.rows %}<a class="row-link" href="{{ r.url }}" title="Open this result ({{ r.when | dt }})"><span>{{ r.name }}</span>
+        <b class="v-{{ r.status }}">{{ r.value | fmt(4) }}{% if r.units %} {{ r.units }}{% endif %}</b></a>
+      {% else %}<p class="muted">No results yet.</p>{% endfor %}
+    </div>
+    {% elif t.kind == 'error' %}
+    <div class="mytile"><h3>{{ t.title }}</h3><p class="muted">This tile could not be drawn: {{ t.sub }}</p></div>
+    {% else %}
+    <a class="mytile stat {{ t.tone }}{{ ' wide' if t.size == 'wide' }}" href="{{ t.url }}" title="Open the details">
+      <span class="lab">{{ t.title }}</span><b>{{ t.value }}</b>
+      {% set parts = [t.sub, t.detail, ('%d machine%s' % (t.n_machines, '' if t.n_machines == 1 else 's')) if t.n_machines else ''] | select | list %}
+      <span class="muted">{{ parts | join(' · ') }}</span></a>
+    {% endif %}
+  {% endfor %}
+  </div>
+  <script src="/static/tiles.js"></script>
+  {% else %}
+  <p class="muted">No tiles yet. Build your own on the <a href="/dashboard/customize?view={{ active }}#tiles">Customize</a> page: counts, pass rates,
+    latest values, bar charts per machine, pass-rate trends, histograms, compliance and time-to-fix.</p>
+  {% endif %}
+</div>
+{% elif panel == 'pinned' %}
+<div class="card" id="pinned" style="margin-bottom:16px">
+  <b>Pinned charts</b> <span class="muted">(last {{ vw.days }} days; click a point to open that result)</span>
+  {% if pins %}
+  <div class="charts" style="margin-top:8px">
+    {% for pn in pins %}
+    <div class="chart-card">
+      {% if pn.kind == 'trend' %}
+      <h3><a href="/scanners/{{ pn.s.id }}">{{ pn.s.name }}</a> · {{ pn.m.label }}{% if pn.m.units %} <span class="muted">({{ pn.m.units }})</span>{% endif %}</h3>
+      <div class="tol">{{ pn.p.name }} · {{ pn.m.describe() }}</div>
+      <canvas height="150" data-scanner="{{ pn.s.id }}" data-protocol="{{ pn.p.id }}" data-metric="{{ pn.metric }}"></canvas>
+      <div class="tol spc"></div>
+      {% else %}
+      <h3>{{ pn.label }} <span class="muted">across machines</span></h3>
+      <div class="tol cmp-tol"></div>
+      <canvas height="150" data-compare="{{ pn.metric }}" data-scanners="{{ pn.scanners }}" data-days="{{ vw.days }}"></canvas>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  <div id="trend-days" data-days="{{ vw.days }}" hidden></div>
+  <script src="/static/trends.js"></script><script src="/static/dash.js"></script>
+  {% else %}
+  <p class="muted">Nothing pinned yet. Use <b>Pin to dashboard</b> under any chart on a machine page or on Compare machines, or add charts on the <a href="/dashboard/customize?view={{ active }}#pins">Customize</a> page.</p>
+  {% endif %}
+</div>
+{% elif panel == 'latest' %}
+<div class="card" id="latest" style="margin-bottom:16px">
+  <b>Latest numbers</b> <span class="muted">(most recent result of each automated test)</span>
+  <div class="tbl"><table style="margin-top:6px"><tr><th>Machine</th><th>Test</th><th>When</th><th>Values</th></tr>
+  {% for r in latest %}<tr><td><a href="/scanners/{{ r.scanner.id }}">{{ r.scanner.name }}</a></td><td>{{ r.protocol.name }}</td>
+    <td><a href="/sessions/{{ r.session.id }}"><span class="pill {{ r.session.status }}">{{ L(r.session.status) }}</span></a><br><span class="muted">{{ r.session.when | dt }}</span></td>
+    <td class="vals">{% for x in r['values'] %}<span class="val v-{{ x.status }}">{{ x.label }} <b>{{ x.value | fmt(4) }}</b>{% if x.units %} {{ x.units }}{% endif %}</span>{% endfor %}</td></tr>
+  {% else %}<tr><td colspan="4" class="muted">No automated results yet for the machines in this view.</td></tr>{% endfor %}
+  </table></div>
+</div>
+{% endif %}
+{% endfor %}
+{% if not panels %}<p class="muted">Every panel is hidden in this view. <a href="/dashboard/customize?view={{ active }}">Customize</a></p>{% endif %}
+{% endblock %}

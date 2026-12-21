@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Limits: {{ base.name }}{% endblock %}
+{% block content %}
+<p class="muted"><a href="/tests">← Tests</a></p>
+{% set edit = can('physics') %}
+<h1>Limits: {{ base.name }}</h1>
+<p class="muted">Defaults come from the config file. A change here applies to new results from now on; results already recorded keep the limits they were scored with.
+  Leave a box empty for "no limit". Baseline limits are relative (%) or absolute.</p>
+<form method="post">
+<div class="tbl" style="overflow-x:auto"><table class="builder">
+<tr><th>Metric</th><th>Config file</th><th>Now</th><th>Nominal</th><th>± warn</th><th>± fail</th><th>Warn low</th><th>Warn high</th><th>Fail low</th><th>Fail high</th><th>Baseline ± warn</th><th>Baseline ± fail</th><th>%</th><th>Change vs previous: warn</th><th>Change vs previous: fail</th><th>Reset</th></tr>
+{% for key, bm in base.metrics.items() %}{% set m = current.metrics[key] %}{% set rel = m.baseline and m.baseline.get('relative') %}
+<tr{% if key in ov %} class="r-warn"{% endif %}>
+  <td>{{ m.label }}{% if m.units %} <span class="muted">({{ m.units }})</span>{% endif %}</td>
+  <td class="muted" style="font-size:12px">{{ bm.describe() }}</td>
+  <td style="font-size:12px">{{ m.describe() }}{% if key in ov %}<br><span class="muted">{{ ov[key].set_by }} {{ ov[key].set_at | d }}</span>{% endif %}</td>
+  {% for f in ['nominal', 'warn', 'fail', 'warn_low', 'warn_high', 'fail_low', 'fail_high'] %}
+  <td><input class="n" type="text" inputmode="decimal" name="{{ key }}__{{ f }}" value="{{ '' if m[f] is none else m[f] }}" {{ 'disabled' if not edit }}></td>{% endfor %}
+  {% for f in ['warn', 'fail'] %}{% set bv = m.baseline.get(f) if m.baseline else none %}
+  <td><input class="n" type="text" inputmode="decimal" name="{{ key }}__b_{{ f }}" value="{{ '' if bv is none else ((bv * 100) | round(4) if rel else bv) }}" {{ 'disabled' if not edit }}></td>{% endfor %}
+  <td><input type="checkbox" name="{{ key }}__b_rel" value="1" {{ 'checked' if rel or (not m.baseline) }} {{ 'disabled' if not edit }}></td>
+  {% for f in ['warn', 'fail'] %}<td>{% if bm.previous or m.previous %}{% set pv = (m.previous or {}).get(f) %}
+    <input class="n" type="text" inputmode="decimal" name="{{ key }}__p_{{ f }}" value="{{ '' if pv is none else pv }}" {{ 'disabled' if not edit }}>
+    <span class="muted" style="font-size:11px">{{ (m.previous or bm.previous).get('units', '') }}</span>{% endif %}</td>{% endfor %}
+  <td>{% if key in ov %}<input type="checkbox" name="{{ key }}__reset" value="1" {{ 'disabled' if not edit }}>{% endif %}</td>
+</tr>
+{% endfor %}
+</table></div>
+{% if edit %}<p><input type="text" name="reason" required placeholder="Reason (required, e.g. physicist annual review 2026)" style="width:420px"> <button class="btn primary">Save limits</button></p>{% endif %}
+</form>
+{% if history %}<h2>Change history</h2>
+<div class="tbl"><table><tr><th>When</th><th>Who</th><th>Change</th></tr>
+{% for a in history %}<tr><td>{{ a.at | dt }}</td><td>{{ a.user }}</td><td>{{ a.detail }}<br><span class="muted">Reason: {{ a.reason }}</span></td></tr>{% endfor %}
+</table></div>{% endif %}
+{% endblock %}

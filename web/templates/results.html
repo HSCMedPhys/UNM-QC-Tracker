@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Results{% endblock %}
+{% block content %}
+<h1>Results &amp; search</h1>
+{% if saved %}<p class="views">Saved: {% for sv in saved %}<a class="view {{ 'on' if sv.q == qs }}" href="/results?{{ sv.q }}">{{ sv.name }}</a>
+  <form class="inline" method="post" action="/results/saved/{{ loop.index0 }}/delete"><button class="btn small" title="Delete saved search" aria-label="Delete {{ sv.name }}">×</button></form>{% endfor %}</p>{% endif %}
+<form method="get" action="/results" class="card" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
+  <label>Machine<br><select name="scanner"><option value="">All</option>{% for s in cfg.scanners.values() %}<option value="{{ s.id }}" {{ 'selected' if f.scanner == s.id }}>{{ s.name }}</option>{% endfor %}</select></label>
+  <label>Modality<br><select name="modality"><option value="">All</option>{% for m in mods %}<option {{ 'selected' if f.modality == m }}>{{ m }}</option>{% endfor %}</select></label>
+  <label>Test<br><select name="protocol"><option value="">All</option>{% for p in protocols %}<option value="{{ p.id }}" {{ 'selected' if f.protocol == p.id }}>{{ p.name }}</option>{% endfor %}</select></label>
+  <label>Status<br><select name="status"><option value="">Any (not voided)</option>{% for v, lab in [('pass','Pass'),('warn','Warning'),('fail','Fail'),('error','Error'),('problems','Warn / fail / error'),('voided','Voided')] %}<option value="{{ v }}" {{ 'selected' if f.status == v }}>{{ lab }}</option>{% endfor %}</select></label>
+  <label>Signed off<br><select name="reviewed"><option value="">Either</option><option value="no" {{ 'selected' if f.reviewed == 'no' }}>Not yet</option><option value="yes" {{ 'selected' if f.reviewed == 'yes' }}>Yes</option></select></label>
+  <label>From<br><input type="date" name="since" value="{{ f.since or '' }}"></label>
+  <label>To<br><input type="date" name="until" value="{{ f.until or '' }}"></label>
+  <label>Text in notes / comments<br><input type="text" name="text" value="{{ f.text or '' }}" data-search placeholder="press / to search"></label>
+  <button class="btn primary">Search</button> <a class="btn" href="/results">Clear</a>
+</form>
+{% if f %}<form method="post" action="/results/save" style="margin:8px 0">{% for k, v in f.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+  <input type="text" name="name" placeholder="Name this search" required style="width:220px"> <button class="btn">Save search</button></form>{% endif %}
+
+{% if can('review_session') and passing %}
+<form method="post" action="/results/signoff" class="card" style="margin:10px 0;border-left:4px solid var(--pass)">
+  {% for k, v in f.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+  {% for r in passing[:max_bulk] %}<input type="hidden" name="ids" value="{{ r.id }}">{% endfor %}
+  <b>Sign off all {{ [passing | length, max_bulk] | min }} passing result{{ 's' if passing | length != 1 }} shown</b> as {{ user.display }}.
+  <span class="muted">Warnings and failures are not included; they stay for individual review.</span><br>
+  <label><input type="checkbox" name="attest" value="1" required> I have looked at these passing results.</label>
+  <button class="btn primary">Sign off passing</button>
+</form>{% endif %}
+
+<p class="muted">{{ rows | length }} result{{ 's' if rows | length != 1 }}{% if rows | length >= 300 %} (first 300; narrow the search){% endif %}. Use <kbd>j</kbd>/<kbd>k</kbd> and <kbd>Enter</kbd> to move and open.</p>
+<div class="tbl"><table>
+  <tr><th>Acquired</th><th>Machine</th><th>Test</th><th>Result</th><th>Signed off</th><th>Notes</th></tr>
+  {% for r in rows %}{% set sc = cfg.scanners.get(r.scanner_id) %}{% set p = cfg.protocols.get(r.protocol_id) %}
+  <tr data-href="/sessions/{{ r.id }}" class="r-{{ r.status }}">
+    <td><a href="/sessions/{{ r.id }}">{{ r.when | dt }}</a></td><td>{{ sc.name if sc else r.scanner_id }}</td><td>{{ p.name if p else r.protocol_id }}</td>
+    <td>{% if r.voided %}<span class="pill info">voided</span>{% else %}<span class="pill {{ r.status }}">{{ L(r.status) }}</span>{% endif %}</td>
+    <td class="muted">{{ r.reviewed_by or '' }}</td>
+    <td class="muted">{% if ncom.get(r.id) %}💬 {{ ncom[r.id] }}{% endif %} {{ (r.void_reason or r.error or '')[:80] }}</td>
+  </tr>
+  {% else %}<tr><td colspan="6" class="muted">No results match.</td></tr>{% endfor %}
+</table></div>
+{% endblock %}

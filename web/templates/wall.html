@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="60">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QC status · {{ cfg.site_name }}</title>
+<style>
+  body { margin:0; background:#10201f; color:#e8f0ef; font:16px/1.4 "Segoe UI", "Helvetica Neue", Arial, sans-serif; padding:18px 22px; }
+  .top { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:14px; }
+  h1 { font-size:26px; margin:0; } .muted { color:#8fb2ad; } a { color:#8fd3c9; }
+  .wall { display:grid; grid-template-columns:repeat(auto-fill, minmax(330px, 1fr)); gap:14px; align-items:start; }
+  .m { background:#18302e; border-radius:6px; padding:12px 14px; border-left:8px solid #2e7d4f; }
+  .m.warn { border-left-color:#d99a1e; } .m.fail { border-left-color:#d6453b; background:#3a1d1b; }
+  .m h2 { margin:0 0 6px; font-size:20px; display:flex; justify-content:space-between; }
+  .t { display:flex; justify-content:space-between; gap:8px; font-size:15px; padding:2px 0; border-top:1px solid #ffffff14; }
+  .st { font-weight:700; } .st.pass { color:#6fd39a; } .st.warn, .st.due { color:#f3c262; } .st.fail, .st.error, .st.overdue { color:#ff7b70; }
+  .st.pass::before { content:"\2713 "; } .st.warn::before { content:"\25B2 "; } .st.fail::before, .st.error::before { content:"\2715 "; }
+  .fault { color:#ff7b70; font-size:14px; }
+</style></head>
+<body>
+<div class="top"><h1>QC status · {{ cfg.site_name }}{% if site %} · {{ site }}{% endif %}</h1>
+  <span class="muted">Updated {{ now.strftime('%H:%M') }} · refreshes every minute ·
+  {% for x in sites %}<a href="?site={{ x }}">{{ x }}</a> · {% endfor %}<a href="/wall">all</a> · <a href="/">exit</a></span></div>
+<div class="wall">
+{% for c in cards %}
+  <div class="m {{ c.worst }}"><h2><span>{{ c.s.name }}</span><span class="muted" style="font-size:14px">{{ c.s.site }}</span></h2>
+    {% if c.faults %}<div class="fault">⚠ {{ c.faults }} open fault{{ 's' if c.faults != 1 }}</div>{% endif %}
+    {% for t in c.tests %}<div class="t"><span>{{ t.name }}</span>
+      <span>{% if t.due == 'overdue' %}<span class="st overdue">overdue</span>{% elif t.status %}<span class="st {{ t.status }}">{{ t.status }}</span>{% else %}<span class="muted">none yet</span>{% endif %}
+      <span class="muted" style="font-size:13px">{{ t.when.strftime('%b %d %H:%M') if t.when else '' }}</span></span></div>{% endfor %}
+  </div>
+{% endfor %}
+</div>
+</body></html>
