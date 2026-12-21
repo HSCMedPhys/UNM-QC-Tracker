@@ -1,0 +1,19 @@
+services:
+  qc-tracker:
+    image: qc-tracker:latest
+    build: .
+    restart: unless-stopped
+    read_only: true                 # container filesystem is read-only; data lives in ./data
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    ports:
+      # Bind to the server's internal hospital-network IP, not 0.0.0.0, e.g. "10.20.30.50:443:8000"
+      - "8000:8000"     # web front end (enable HTTPS in the config)
+      - "11112:11112"   # DICOM receiver (restrict to PACS with allowed_ips)
+    volumes:
+      - ./data:/data
+      - ./config/qc_config.yaml:/app/config/qc_config.yaml:ro
+      - ./certs:/etc/qctracker:ro   # TLS certificate and key from your internal CA
+    environment:
+      - TZ=America/Denver           # set to the site's local time zone

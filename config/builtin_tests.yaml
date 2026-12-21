@@ -1,0 +1,318 @@
+# Built-in checklist / form tests.
+#
+# These are loaded into the database the first time the app starts. After that they are edited in
+# the browser (Tests -> test builder); changes made there are never overwritten by this file.
+# Limits are typical published values and MUST be reviewed by your medical physicist before
+# clinical use (ACR QC manuals, MQSA, AAPM TG-151 / TG-270, NRC 10 CFR 35, vendor specifications).
+#
+# Item types: number | passfail | choice | text | calc
+#   number  : warn_low / warn_high / fail_low / fail_high, or nominal with warn / fail (deviation)
+#   passfail: scored, a "fail" answer fails the test
+#   choice  : choices: [..], recorded only
+#   calc    : formula using other item keys, e.g. "100 * rejects / total"; can carry limits
+
+# ------------------------------------------------------------------ reading monitors (technologist)
+display_daily:
+  name: Monitor daily check
+  modality: DISPLAY
+  frequency: daily
+  description: Technologist daily check of a diagnostic / acquisition display using the TG18-QC or SMPTE pattern.
+  items:
+    - {key: clean, label: "Screen clean, no smudges or scratches", type: passfail}
+    - {key: ambient, label: "Room lighting dimmed / appropriate for reading", type: passfail}
+    - {key: p5_95, label: "0-5% and 95-100% contrast patches both visible", type: passfail}
+    - {key: line_pairs, label: "High-contrast line patterns visible at centre and corners", type: passfail}
+    - {key: no_artifacts, label: "No flicker, dead pixels, streaks or distortion", type: passfail}
+    - {key: comment, label: "Comments", type: text}
+
+display_weekly:
+  name: Monitor weekly check
+  modality: DISPLAY
+  frequency: weekly
+  description: Technologist weekly display check (TG18-QC / TG18-UN patterns, AAPM TG-270 visual tests).
+  items:
+    - {key: luminance_steps, label: "Luminance steps distinguishable (of 16 or 18)", type: number, units: steps, warn_low: 16}
+    - {key: low_contrast_letters, label: "Low-contrast 'QUALITY CONTROL' letters readable (dark + light)", type: number, units: letters, warn_low: 9}
+    - {key: uniformity, label: "TG18-UN uniformity: no visible blotches or banding", type: passfail}
+    - {key: geometry, label: "Squares are square, lines straight (no distortion)", type: passfail}
+    - {key: calibration_status, label: "Calibration software status", type: choice, choices: [Pass, Fail, Not available]}
+    - {key: lmax, label: "Maximum luminance (if a meter or calibration software reports it)", type: number, units: cd/m²,
+       warn_low: 350, help: "ACR-AAPM-SIIM: 350 cd/m² diagnostic, 420 cd/m² mammography"}
+    - {key: comment, label: "Comments", type: text}
+
+display_weekly_mammo:
+  name: Mammography monitor weekly check
+  modality: DISPLAY
+  frequency: weekly
+  description: Weekly check for mammography reading stations. Same visual tests, with the higher luminance needed for mammography (ACR-AAPM-SIIM, AAPM TG-270), plus the ACR DM phantom image viewed on the station.
+  items:
+    - {key: luminance_steps, label: "Luminance steps distinguishable (of 16 or 18)", type: number, units: steps, warn_low: 16}
+    - {key: low_contrast_letters, label: "Low-contrast 'QUALITY CONTROL' letters readable (dark + light)", type: number, units: letters, warn_low: 9}
+    - {key: uniformity, label: "TG18-UN uniformity: no visible blotches or banding", type: passfail}
+    - {key: geometry, label: "Squares are square, lines straight (no distortion)", type: passfail}
+    - {key: calibration_status, label: "Calibration software status", type: choice, choices: [Pass, Fail, Not available]}
+    - {key: lmax, label: "Maximum luminance (meter or calibration software)", type: number, units: cd/m²,
+       warn_low: 420, help: "Mammography reading: at least 420 cd/m²"}
+    - {key: acr_phantom_view, label: "ACR DM phantom image viewed on this station: objects as expected, no artifacts", type: passfail}
+    - {key: comment, label: "Comments", type: text}
+
+# ------------------------------------------------------------------ mammography (MQSA / ACR DM manual)
+mg_visual_checklist:
+  name: Mammo visual checklist (monthly)
+  modality: MG
+  frequency: monthly
+  description: MQSA technologist visual checklist of the mammography unit and room.
+  items:
+    - {key: c_arm, label: "C-arm motion smooth, locks and detents work", type: passfail}
+    - {key: compression, label: "Compression paddle, release and emergency release work", type: passfail}
+    - {key: paddles, label: "Paddles free of cracks and clean", type: passfail}
+    - {key: indicators, label: "Thickness, angle and force indicators work", type: passfail}
+    - {key: light_field, label: "Light field / collimation lamp works", type: passfail}
+    - {key: shield, label: "Operator radiation shield intact", type: passfail}
+    - {key: cables, label: "Cables and hoses not frayed", type: passfail}
+    - {key: workstation, label: "Acquisition workstation and monitors clean and working", type: passfail}
+    - {key: infection, label: "Infection control supplies available", type: passfail}
+    - {key: comment, label: "Comments / corrective action", type: text}
+
+mg_compression:
+  name: Mammo compression force and thickness (semiannual)
+  modality: MG
+  frequency: semiannual
+  description: Maximum powered compression force and thickness indicator accuracy (ACR DM QC manual).
+  items:
+    - {key: force_auto, label: "Maximum powered (initial) compression force", type: number, units: N, fail_low: 111, fail_high: 200,
+       help: "111-200 N (25-45 lb)"}
+    - {key: thickness_indicated, label: "Indicated thickness of 4.5 cm test object", type: number, units: cm}
+    - {key: thickness_error, label: "Thickness indicator error", type: calc, formula: "thickness_indicated - 4.5", units: cm,
+       nominal: 0, fail: 0.5}
+    - {key: hold, label: "Compression holds for at least 1 minute without loss", type: passfail}
+    - {key: comment, label: "Comments", type: text}
+
+mg_repeat_reject:
+  name: Mammo repeat / reject analysis (quarterly)
+  modality: MG
+  frequency: quarterly
+  description: Quarterly repeat and reject analysis. Investigate rates that rise noticeably from the previous quarter.
+  items:
+    - {key: total, label: "Total images acquired", type: number, units: images, fail_low: 1}
+    - {key: repeats, label: "Repeated images", type: number, units: images}
+    - {key: rejects, label: "Rejected images (all reasons)", type: number, units: images}
+    - {key: repeat_rate, label: "Repeat rate", type: calc, formula: "100 * repeats / total", units: "%", warn_high: 2, help: "ACR DM manual sets no limit; investigate a rise from last quarter"}
+    - {key: reject_rate, label: "Reject rate", type: calc, formula: "100 * rejects / total", units: "%", warn_high: 5, help: "Optional unless the manufacturer requires it"}
+    - {key: top_reason, label: "Most common reason", type: choice,
+       choices: [Positioning, Motion, Exposure, Artifact, Equipment, Patient, Other]}
+    - {key: comment, label: "Corrective action", type: text}
+
+mg_rws_weekly:
+  name: Mammo reading workstation weekly check
+  modality: MG
+  frequency: weekly
+  description: Radiologist workstation weekly check with the SMPTE or TG18-QC pattern (ACR DM QC manual).
+  items:
+    - {key: clean, label: "Monitors clean", type: passfail}
+    - {key: p5_95, label: "0-5% and 95-100% patches visible on both monitors", type: passfail}
+    - {key: artifacts, label: "No artifacts or non-uniformities", type: passfail}
+    - {key: match, label: "Left and right monitors look matched", type: passfail}
+    - {key: comment, label: "Comments", type: text}
+
+# ------------------------------------------------------------------ CT / MR technologist checklists
+ct_daily_checklist:
+  name: CT daily warm-up checklist
+  modality: CT
+  frequency: daily
+  description: Technologist start-of-day checks before the water phantom scan.
+  items:
+    - {key: warmup, label: "Tube warm-up completed", type: passfail}
+    - {key: air_cal, label: "Air calibration completed without error", type: passfail}
+    - {key: lasers, label: "Alignment lasers on and aligned", type: passfail}
+    - {key: table, label: "Table moves smoothly, no obstruction", type: passfail}
+    - {key: emergency, label: "Emergency stop and intercom work", type: passfail}
+    - {key: comment, label: "Comments", type: text}
+
+mr_weekly_checklist:
+  name: MR weekly visual checklist
+  modality: MR
+  frequency: weekly
+  description: ACR MR technologist visual checklist.
+  items:
+    - {key: table, label: "Patient table moves and locks", type: passfail}
+    - {key: alignment_light, label: "Alignment light works", type: passfail}
+    - {key: coils, label: "RF coils and cables intact", type: passfail}
+    - {key: comms, label: "Patient call bell and intercom work", type: passfail}
+    - {key: door, label: "RF door closes and seals", type: passfail}
+    - {key: emergency, label: "Emergency equipment and MR-safe signage present", type: passfail}
+    - {key: helium, label: "Helium level", type: number, units: "%", help: "Set a warning level from the vendor's spec"}
+    - {key: comment, label: "Comments", type: text}
+
+# ------------------------------------------------------------------ radiography / fluoroscopy
+dx_daily_checklist:
+  name: X-ray room daily checklist
+  modality: DX
+  frequency: daily
+  description: Technologist start-of-day checks for a DR / CR room.
+  items:
+    - {key: detector, label: "Detector(s) calibrated / ready, battery charged", type: passfail}
+    - {key: collimator, label: "Collimator light and locks work", type: passfail}
+    - {key: tube_locks, label: "Tube stand and table locks work", type: passfail}
+    - {key: aec, label: "AEC chambers selectable, no errors", type: passfail}
+    - {key: comment, label: "Comments", type: text}
+
+dx_repeat_reject:
+  name: X-ray repeat / reject analysis (quarterly)
+  modality: DX
+  frequency: quarterly
+  description: Reject analysis per AAPM TG-151 (target about 8% for DR; investigate above 10% or below 5%).
+  items:
+    - {key: total, label: "Total images acquired", type: number, units: images, fail_low: 1}
+    - {key: rejects, label: "Rejected images", type: number, units: images}
+    - {key: reject_rate, label: "Reject rate", type: calc, formula: "100 * rejects / total", units: "%",
+       warn_low: 5, warn_high: 8, fail_high: 10}
+    - {key: top_reason, label: "Most common reason", type: choice,
+       choices: [Positioning, Motion, Exposure, Artifact, Equipment, Patient, Test image, Other]}
+    - {key: comment, label: "Corrective action", type: text}
+
+rf_monthly_checklist:
+  name: Fluoroscopy monthly checklist
+  modality: RF
+  frequency: monthly
+  description: Technologist monthly checks of a fluoroscopy room or C-arm.
+  items:
+    - {key: monitor, label: "Monitors clean, image quality acceptable", type: passfail}
+    - {key: lp_mm, label: "High-contrast resolution (test pattern)", type: number, units: lp/mm}
+    - {key: timer, label: "5-minute fluoroscopy timer alarm works", type: passfail}
+    - {key: dose_display, label: "Air kerma / DAP display working", type: passfail}
+    - {key: footswitch, label: "Foot switch and hand switch work", type: passfail}
+    - {key: collimation, label: "Collimator blades and filters move", type: passfail}
+    - {key: drapes, label: "Lead drapes and table shields intact", type: passfail}
+    - {key: comment, label: "Comments", type: text}
+
+apron_annual:
+  name: Lead apron inspection (annual)
+  modality: OTHER
+  frequency: annual
+  description: Visual / fluoroscopic inspection of protective garments (Joint Commission).
+  items:
+    - {key: inspected, label: "Garments inspected", type: number, units: items, fail_low: 1}
+    - {key: failed, label: "Garments failed (removed from service)", type: number, units: items}
+    - {key: fail_rate, label: "Fail rate", type: calc, formula: "100 * failed / inspected", units: "%"}
+    - {key: log_attached, label: "Inventory list with results attached", type: passfail}
+    - {key: comment, label: "Comments", type: text}
+
+# ------------------------------------------------------------------ ultrasound
+us_monthly:
+  name: Ultrasound monthly QC
+  modality: US
+  frequency: monthly
+  description: ACR ultrasound routine QC - visual inspection and phantom image quality.
+  items:
+    - {key: transducers, label: "Transducers: no cracks, delamination or cable damage", type: passfail}
+    - {key: cables, label: "Power cords, cables and wheels intact", type: passfail}
+    - {key: filters, label: "Air filters clean", type: passfail}
+    - {key: monitor, label: "Monitor clean, brightness/contrast correct", type: passfail}
+    - {key: depth, label: "Maximum depth of penetration (phantom)", type: number, units: cm,
+       help: "Compare with the baseline for this transducer and preset"}
+    - {key: uniformity, label: "Image uniformity: no dropout or bands", type: passfail}
+    - {key: ringdown, label: "Ring-down / dead zone acceptable", type: passfail}
+    - {key: comment, label: "Comments", type: text}
+
+# ------------------------------------------------------------------ nuclear medicine
+nm_dose_cal_daily:
+  name: Dose calibrator daily constancy
+  modality: NM
+  frequency: daily
+  description: Daily constancy with a long-lived check source (10 CFR 35.60). Repeat on each isotope setting in use.
+  items:
+    - {key: expected, label: "Expected (decay-corrected) activity", type: number, units: µCi, fail_low: 0.0001}
+    - {key: measured, label: "Measured activity (Cs-137 setting)", type: number, units: µCi}
+    - {key: error_pct, label: "Constancy error", type: calc, formula: "100 * (measured - expected) / expected",
+       units: "%", nominal: 0, warn: 5, fail: 10}
+    - {key: background, label: "Background reading", type: number, units: µCi}
+    - {key: other_settings, label: "Other isotope settings checked (Tc-99m, I-131, ...)", type: passfail}
+    - {key: comment, label: "Comments", type: text}
+
+nm_camera_daily:
+  name: Gamma camera daily checks
+  modality: NM
+  frequency: daily
+  description: Energy peaking and visual flood check. The extrinsic/intrinsic flood image itself can be sent from PACS for automatic NEMA uniformity.
+  items:
+    - {key: peak, label: "Tc-99m photopeak centre", type: number, units: keV, nominal: 140.5, warn: 2, fail: 4}
+    - {key: flood_visual, label: "Flood image visually uniform", type: passfail}
+    - {key: counts, label: "Flood counts acquired", type: number, units: kcounts}
+    - {key: comment, label: "Comments", type: text}
+
+nm_survey_daily:
+  name: NM survey meter and area survey
+  modality: NM
+  frequency: daily
+  description: Survey meter battery/constancy check and daily area survey of hot lab and use areas.
+  items:
+    - {key: battery, label: "Survey meter battery check", type: passfail}
+    - {key: constancy, label: "Survey meter reading of check source", type: number, units: mR/h}
+    - {key: hotlab, label: "Hot lab survey", type: number, units: mR/h, warn_high: 2, help: "Set trigger levels per your license"}
+    - {key: injection, label: "Injection / use area survey", type: number, units: mR/h, warn_high: 2}
+    - {key: comment, label: "Comments", type: text}
+
+# ------------------------------------------------------------------ ultrasound transducers
+us_probe_check:
+  name: Ultrasound transducer check
+  modality: USPROBE
+  frequency: semiannual
+  description: ACR ultrasound transducer checks - physical inspection, air-scan element check and phantom uniformity, per probe.
+  items:
+    - {key: housing, label: "Housing and lens: no cracks, delamination or swelling", type: passfail}
+    - {key: cable, label: "Cable and strain relief intact", type: passfail}
+    - {key: connector, label: "Connector pins clean and straight", type: passfail}
+    - {key: dead_elements, label: "Air scan: no dropout / dead elements in the ring-down", type: passfail}
+    - {key: uniformity, label: "Phantom image uniformity: no vertical shadows or bands", type: passfail}
+    - {key: depth, label: "Depth of penetration in phantom", type: number, units: cm, help: "Compare with this probe's baseline"}
+    - {key: leakage, label: "Electrical leakage test (if done)", type: choice, choices: [Pass, Fail, Not done]}
+    - {key: comment, label: "Comments", type: text}
+
+# ------------------------------------------------------------------ PET / SPECT
+pet_daily_checklist:
+  name: PET daily detector check
+  modality: PT
+  frequency: daily
+  description: Daily blank / detector QC from the scanner software. The uniform phantom image itself is analysed automatically when sent from PACS.
+  items:
+    - {key: daily_qc_passed, label: "Scanner daily QC (blank / detector check) passed", type: passfail}
+    - {key: coincidence, label: "Coincidence / singles rates within vendor limits", type: passfail}
+    - {key: timing, label: "Timing resolution (TOF scanners)", type: number, units: ps, help: "Vendor limit"}
+    - {key: normalization, label: "Normalization / calibration status", type: choice, choices: [Current, Due, Updated today]}
+    - {key: comment, label: "Comments", type: text}
+
+spect_jaszczak:
+  name: SPECT Jaszczak phantom (quarterly)
+  modality: NM
+  frequency: quarterly
+  description: Tomographic image quality with the Jaszczak (Deluxe) phantom.
+  items:
+    - {key: rods, label: "Smallest cold rod group resolved", type: number, units: mm, warn_high: 9.5, help: "Compare with acceptance"}
+    - {key: spheres, label: "Smallest cold sphere seen", type: number, units: mm, warn_high: 15.9}
+    - {key: rings, label: "No ring artifacts in the uniform section", type: passfail}
+    - {key: cor, label: "Centre of rotation within vendor limits", type: passfail}
+    - {key: comment, label: "Comments", type: text}
+
+nm_dose_cal_linearity:
+  name: Dose calibrator linearity (quarterly)
+  modality: NM
+  frequency: quarterly
+  description: Linearity over the range of use (decay or shield method), 10 CFR 35.60 / manufacturer.
+  items:
+    - {key: method, label: "Method", type: choice, choices: [Decay, Calicheck / shields, Other]}
+    - {key: max_dev, label: "Largest deviation from the fitted line", type: number, units: "%", warn_high: 5, fail_high: 10}
+    - {key: range_low, label: "Lowest activity tested", type: number, units: µCi}
+    - {key: range_high, label: "Highest activity tested", type: number, units: mCi}
+    - {key: comment, label: "Comments", type: text}
+
+survey_meter_annual:
+  name: Survey meter calibration (annual)
+  modality: METER
+  frequency: annual
+  description: Annual calibration of each survey meter, with the check-source reading taken the day it returns.
+  items:
+    - {key: calibrated, label: "Calibrated by an accredited lab; certificate uploaded", type: passfail}
+    - {key: battery, label: "Battery check", type: passfail}
+    - {key: check_source, label: "Check source reading after calibration (new reference)", type: number, units: mR/h}
+    - {key: comment, label: "Certificate number / due date", type: text}

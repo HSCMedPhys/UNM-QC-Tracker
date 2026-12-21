@@ -1,0 +1,600 @@
+# =============================================================================
+# QC Tracker configuration
+#
+# Copy this file to config/qc_config.yaml and edit it for your site.
+#
+# IMPORTANT: every tolerance below is a STARTING POINT taken from common
+# ACR / vendor guidance. Your qualified medical physicist must review and set
+# the final action limits for each scanner before the results are used
+# clinically.
+# =============================================================================
+
+site_name: "UNM Radiology QC"
+
+# Where the app keeps its database, received DICOM files and overlay images.
+data_dir: data
+
+# DICOM receiver (C-STORE SCP). Configure your PACS to auto-route QC studies
+# to this AE title / host / port.
+receiver:
+  enabled: true
+  ae_title: QCTRACK            # senders must address this AE title exactly
+  bind: 0.0.0.0                # or the server's internal IP only
+  port: 11112
+  # Only accept associations from these calling AE titles (e.g. your PACS). Empty = any.
+  allowed_calling_aets: []     # e.g. [PACS_ARCHIVE]
+  # Only accept connections from these IPs / subnets (e.g. the PACS servers). Empty = any.
+  allowed_ips: []              # e.g. ["10.20.30.40", "10.20.31.0/28"]
+  # Optional DICOM TLS (port 2762 is conventional). With `ca`, PACS must present a client certificate.
+  tls:
+    enabled: false
+    cert: /etc/qctracker/dicom.crt
+    key: /etc/qctracker/dicom.key
+    ca: ""
+  # Seconds with no new images before a series is treated as complete.
+  series_settle_seconds: 20
+
+# Optional folder of site-written analysis plugins (*.py with VERSION and analyze()). Only the
+# server administrator can put files here; nothing is uploaded through the browser.
+# plugins_dir: /etc/qctracker/plugins
+
+web:
+  app_name: "Imaging QC"       # name shown in the browser and on reports
+  host: 0.0.0.0
+  port: 8000
+  # HTTPS with a certificate from your hospital's internal CA (recommended), or put the app
+  # behind the hospital's reverse proxy and set secure_cookies: true.
+  tls:
+    enabled: false
+    cert: /etc/qctracker/web.crt
+    key: /etc/qctracker/web.key
+  secure_cookies: false        # set true when served over HTTPS
+  session_hours: 8             # forced sign-out after this long
+  idle_minutes: 30             # sign-out after inactivity
+  max_failed_logins: 5         # then the account is locked for lockout_minutes
+  lockout_minutes: 15
+  # Users are managed in the app (Users page). On first start the app asks you to create an
+  # administrator. Optionally pre-create users here (hash: python -m qcapp hash-password):
+  users: []
+  #  - {username: jdoe, full_name: "Jane Doe", credentials: "MS, DABR", role: physicist,
+  #     password_hash: "pbkdf2_sha256$260000$...$..."}
+  # Roles: viewer | tech | physician | physicist | admin
+  max_upload_mb: 50            # largest document / attachment accepted
+  # Your own words and colours for result labels (e.g. "In tolerance" / "Action needed").
+  # status_labels: {pass: "In tolerance", warn: "Review", fail: "Action needed"}
+  # status_colors: {pass: "#1a7f37", warn: "#b7791f", fail: "#c62828"}
+
+  # Single sign-on against the hospital's own Active Directory (no cloud). Users type their
+  # normal Windows password; it is checked by the domain controller and never stored here.
+  ldap:
+    enabled: false
+    url: ldaps://dc1.hospital.local
+    ca_file: /app/certs/hospital-ca.pem
+    bind_format: "{username}@hospital.local"     # or "HOSPITAL\\{username}"
+    base_dn: "DC=hospital,DC=local"
+    user_filter: "(sAMAccountName={username})"
+    group_roles:                                  # AD group -> role; the highest role wins
+      QC-Admins: admin
+      Radiology-Physicists: physicist
+      Radiologists: physician
+      Radiology-Techs: tech
+    default_role: viewer                          # empty = refuse users in none of the groups
+    sync_roles: true
+    site_attribute: physicalDeliveryOfficeName    # optional default site for the dashboard
+  # Or: Windows integrated / SAML login done by an on-prem reverse proxy (IIS, Apache
+  # mod_auth_gssapi / mod_auth_mellon + ADFS) that sets a header with the signed-in user.
+  header_auth:
+    enabled: false
+    header: X-Remote-User
+    trusted_proxies: [127.0.0.1]                  # only these addresses may set the header
+    auto_create_role: ""                          # e.g. viewer; empty = user must exist already
+
+# Patient-data guard. QC studies should never carry a real patient's identity. If the patient name
+# (or ID) of an incoming image does not look like a phantom registration ("ACR^PHANTOM", "QC0001",
+# "CT DAILY WATER"...), the app removes the identifiers from its stored copy before anything else.
+privacy:
+  enabled: true
+  on_patient_data: strip        # strip | quarantine (hold in Unassigned for review) | reject (do not store)
+  extra_phantom_words: []       # words your site uses when registering phantoms, e.g. [jaszczak, nemaiq]
+
+# Support tools (Admin > Support). Nothing here ever connects outside the hospital network.
+support:
+  log_days: 14                  # app log kept in data/logs (rotated daily)
+  pacs_echo:                    # optional: the self-test sends a DICOM C-ECHO to your PACS
+    host: ""                    # e.g. pacs.internal.example.org
+    port: 104
+    ae_title: ""                # the PACS's AE title
+  ntp_server: ""                # optional: internal NTP server to compare the clock with (UDP 123)
+  disk_warn_gb: 10
+
+# Offline updates. Updates are signed packages that IT copies to the server and installs with
+#   python -m qcapp update verify <file>   and   python -m qcapp update apply <file>
+# Only packages signed by one of these public keys are accepted. The app never downloads anything.
+updates:
+  trusted_keys_dir: config/update_keys    # *.pem public keys (ECDSA P-256)
+
+# Default review period each role signs off (week | month | quarter | year). Any period can still be
+# opened and signed from Reviews & sign-off; this sets the default page and the "waiting for your
+# signature" panel. Physicists sign the calendar year by default (annual physics review).
+signoff:
+  tech: month
+  physician: quarter
+  physicist: survey   # survey = each machine's survey-date year (set on the equipment page); or year = calendar year
+# Which machines need a role's sign-off, by modality (roles not listed sign every machine).
+# Physician review is an MQSA/EQUIP requirement for mammography only.
+signoff_modalities:
+  physician: [MG]
+
+# Pick-list reasons shown as one-click chips (the text can still be edited). Omit to use the built-in lists.
+# reasons:
+#   repeat: [Phantom mis-positioned, Wrong protocol selected, Air bubble in phantom]
+#   void: [Wrong phantom imaged, Duplicate send from PACS, Test scan / training]
+#   fault: [Artefact on phantom images, Hardware error message, Coil element failure]
+
+# Steps shown on a failed result. Keys: a protocol id, an analysis (ct_water, mri_acr, mammo_acr, ...),
+# "form" for checklists, a modality (CT, MR, MG, ...) or "default". Omit to use the built-in steps.
+# first_fail_steps:
+#   ct_daily_water:
+#     - Re-centre the water phantom and repeat once.
+#     - If it fails again, call the physicist on 555-0100 and log a fault.
+
+alerts:
+  # Optional. Send an alert when a session FAILS (and optionally on warnings), using only
+  # internal services (hospital SMTP relay, on-prem Teams/Slack webhook relay). Off by default.
+  on_warning: false
+  # Daily digest of expired / expiring credentials, CE shortfalls, service contracts, accreditation
+  # and documents (needs email below). Hour in server local time; remove to turn off.
+  # digest_hour: 7
+  expiry_warn_days: 60
+  # Scheduled notices (server local time; each is sent once). Remove a line to turn it off.
+  monitor_reminder_hour: 15    # day before a monitor test: "leave the workstation on" to the monitor's contact
+  monitor_summary_hour: 8      # missed / failed display QC to email.managers
+  monthly_report_hour: 6       # on the 1st: last month's summary + CSV to email.monthly_to (or managers)
+  physics_digest_hour: 7       # exceptions only (failures to review, drifts, unusual results, overdue) to email.physics; nothing sent on a clean day
+  missed_qc_hour: 10           # daily QC not received by this hour -> the machine's contact e-mail (or managers)
+  # escalate_after_hours: 24   # failure still uncorrected -> e-mail the equipment's escalation contact (Biomed / vendor)
+  email:
+    enabled: false
+    smtp_host: smtp.example.org
+    smtp_port: 587
+    use_tls: true
+    username: ""
+    password: ""
+    from_addr: qc-tracker@example.org
+    to_addrs: [physics@example.org]
+    managers: [imaging-managers@example.org]
+    physics: [physics@example.org]
+    monthly_to: [physics@example.org, imaging-managers@example.org]
+  webhook:
+    # Generic JSON POST (works with Teams / Slack incoming-webhook relays).
+    enabled: false
+    url: ""
+
+# -----------------------------------------------------------------------------
+# Scanners. An incoming series is assigned to the first scanner whose `match`
+# rules all match (regular expressions, case-insensitive, against DICOM tags).
+# -----------------------------------------------------------------------------
+scanners:
+  - id: ct1
+    name: "CT 1 - Main"
+    modality: CT
+    site: "Main Hospital"            # sites group the dashboard; filter by site in the browser
+    location: "Room 2"
+    # Days daily QC is required (used for compliance / missed-QC reports). Default: every day.
+    operating_days: [mon, tue, wed, thu, fri, sat, sun]
+    match:
+      Modality: "^CT$"
+      StationName: "^CT1$"
+    protocols: [ct_daily_water]
+    # Checklist tests (config/builtin_tests.yaml or built in the browser) assigned at first start.
+    # After that, assign tests on the equipment page.
+    checklists: [ct_daily_checklist]
+
+  - id: mr1
+    name: "MRI 1 - 1.5T"
+    modality: MR
+    site: "Imaging Center"
+    location: "MR suite"
+    match:
+      Modality: "^MR$"
+      StationName: "^MR1$"
+    protocols: [mr_weekly_acr]
+    checklists: [mr_weekly_checklist]
+
+  - id: mr2
+    name: "MRI 2 - Extremity"
+    modality: MR
+    site: "Ortho Clinic"
+    location: "Extremity MR"
+    match:
+      Modality: "^MR$"
+      StationName: "^MR2$"
+    # List the phantom(s) used on this scanner. If one scanner uses more than one size,
+    # give each protocol a distinguishing SeriesDescription rule (e.g. "ACR SMALL").
+    protocols: [mr_weekly_acr_small]
+
+  - id: mg1
+    name: "Mammo 1"
+    modality: MG
+    site: "Main Hospital"
+    location: "Breast center"
+    match:
+      Modality: "^MG$"
+      StationName: "^MAMMO1$"
+    protocols: [mg_weekly_acr]
+    checklists: [mg_visual_checklist, mg_compression, mg_repeat_reject, mg_rws_weekly]
+
+  - id: ct2
+    name: "CT 2 - Imaging Center"
+    modality: CT
+    site: "Imaging Center"
+    location: "CT room"
+    match:
+      Modality: "^CT$"
+      StationName: "^CT2$"
+    # One scanner can run several phantoms; each protocol's SeriesDescription rule tells them apart.
+    protocols: [ct_acr_phantom, ct_catphan]
+    checklists: [ct_daily_checklist]
+
+  - id: nm1
+    name: "SPECT camera 1"
+    modality: NM
+    site: "Main Hospital"
+    location: "Nuclear medicine"
+    operating_days: [mon, tue, wed, thu, fri]
+    match:
+      Modality: "^NM$"
+      StationName: "^NM1$"
+    protocols: [nm_flood_daily, nm_bars_weekly]   # flood and bar images are told apart by SeriesDescription
+    checklists: [nm_camera_daily, nm_dose_cal_daily, nm_survey_daily, spect_jaszczak, nm_dose_cal_linearity]
+
+  - id: pet1
+    name: "PET/CT 1"
+    modality: PT
+    site: "Imaging Center"
+    location: "PET suite"
+    operating_days: [mon, tue, wed, thu, fri]
+    match:
+      Modality: "^PT$"
+      StationName: "^PET1$"
+    protocols: [pet_daily_uniform]
+    checklists: [pet_daily_checklist]
+
+  - id: dr1
+    name: "X-ray room 1"
+    modality: DX
+    site: "Ortho Clinic"
+    location: "Room 1"
+    operating_days: [mon, tue, wed, thu, fri]
+    match:
+      Modality: "^(DX|CR)$"
+      StationName: "^DR1$"
+    protocols: [dx_flat_weekly]
+    checklists: [dx_daily_checklist, dx_repeat_reject]
+
+# -----------------------------------------------------------------------------
+# Protocols: which analysis runs, how often it is due, how a series is
+# recognised, and the tolerance for every metric.
+#
+# A protocol either has `identify` rules (one image set) or `images:` with a rule set per
+# role; every image of a study is given the first role whose rules match.
+#
+# Tolerance forms (per metric):
+#   nominal + warn + fail      -> |value - nominal| compared with warn / fail
+#   warn_low/warn_high/fail_low/fail_high -> absolute bounds (any subset)
+#   baseline: {warn: x, fail: y, relative: true|false}
+#       -> compared with the scanner's baseline value (set on the scanner
+#          page). relative: true means x / y are fractions (0.1 = 10 %).
+#   (none of the above)        -> recorded and trended, never scored
+#
+# Manual metrics (entered by the technologist on the session page) use
+# `manual: true` and the same tolerance forms.
+# -----------------------------------------------------------------------------
+protocols:
+  ct_daily_water:
+    name: "CT daily water phantom"
+    modality: CT
+    analysis: ct_water
+    frequency: daily
+    identify:
+      SeriesDescription: "(?i)(qc|water|daily)"
+    params:
+      phantom_diameter_mm: 200      # nominal; used for a sanity check only
+    metrics:
+      water_hu:        {label: "Water CT number (center)", units: HU, nominal: 0, warn: 4, fail: 7}
+      noise_sd:        {label: "Noise (SD, center)",        units: HU, baseline: {warn: 0.10, fail: 0.20, relative: true}}
+      uniformity_max:  {label: "Uniformity (max |edge - center|)", units: HU, warn_high: 4, fail_high: 5}
+      artifact_index:  {label: "Artifact index (max local deviation)", units: HU, warn_high: 6, fail_high: 10}
+      phantom_diameter_mm: {label: "Measured phantom diameter", units: mm, nominal: 200, warn: 3, fail: 5}
+      kvp:             {label: "kVp (header)", units: kV}
+
+  mr_weekly_acr:
+    name: "MRI weekly ACR large phantom"
+    modality: MR
+    analysis: mri_acr
+    frequency: weekly
+    # Images of one study are combined: the 11-slice axial ACR series plus the sagittal
+    # localizer. `Orientation` is derived from ImageOrientationPatient (AXIAL/SAGITTAL/CORONAL).
+    images:
+      axial:
+        SeriesDescription: "(?i)(acr|qc|phantom)"
+        Orientation: "AXIAL"
+      localizer:
+        SeriesDescription: "(?i)(loc|scout|survey|sag)"
+        Orientation: "SAGITTAL"
+    params:
+      phantom: large               # large | medium | small (sets size, slices, ROI areas, holes)
+      field_strength_t: 1.5
+      # transmit_gain_tag: "0019,1094"   # optional; GE and Siemens are detected automatically
+      # expected_centre_mm: [0, 0, 0]    # phantom centre expected at isocentre (x, y, z)
+      # resolution:                # override the slice 1 resolution-insert geometry if needed
+      #   insert_offset_mm: [28, 0]  # insert centre relative to phantom centre (down, right)
+      #   threshold: 0.08
+    metrics:
+      center_frequency_hz: {label: "Central frequency", units: Hz, previous: {fail: 1.5, units: ppm}}   # week-to-week change (physicist: fail 1.5 ppm; editable under Tests & limits)
+      transmit_gain:   {label: "Transmit gain / reference amplitude (header)", units: "", baseline: {warn: 0.05, fail: 0.10, relative: true}}
+      table_si_offset_mm: {label: "Table position, head-foot (sag localizer)", units: mm, nominal: 0, warn: 3, fail: 5}
+      table_ap_offset_mm: {label: "Table position, ant-post (sag localizer)", units: mm}
+      table_rl_offset_mm: {label: "Table position, left-right (axial)", units: mm, nominal: 0, warn: 3, fail: 5}
+      localizer_length_mm: {label: "Phantom length (sag localizer)", units: mm, nominal: 148, warn: 2, fail: 3}
+      diameter_h_mm:   {label: "Diameter, horizontal", units: mm, nominal: 190, warn: 2, fail: 3}
+      diameter_v_mm:   {label: "Diameter, vertical",   units: mm, nominal: 190, warn: 2, fail: 3}
+      diameter_d1_mm:  {label: "Diameter, diagonal 1", units: mm, nominal: 190, warn: 2, fail: 3}
+      diameter_d2_mm:  {label: "Diameter, diagonal 2", units: mm, nominal: 190, warn: 2, fail: 3}
+      resolution_ul_mm: {label: "High-contrast resolution, left-right (UL arrays)", units: mm, fail_high: 1.0}
+      resolution_lr_mm: {label: "High-contrast resolution, up-down (LR arrays)", units: mm, fail_high: 1.0}
+      piu_percent:     {label: "Percent integral uniformity", units: "%", warn_low: 87.5, fail_low: 85, when: {3t: {warn_low: 82, fail_low: 80}}}   # ACR 2022 large
+      ghosting_ratio:  {label: "Percent-signal ghosting ratio", units: "", warn_high: 0.025, fail_high: 0.03}
+      snr:             {label: "SNR", units: "", baseline: {warn: 0.10, fail: 0.20, relative: true}}
+      low_contrast_spokes: {label: "Low-contrast spokes, ACR T1 (total, slices 8-11)", units: "", manual: true, warn_low: 33, fail_low: 30,
+                           when: {3t: {warn_low: 39, fail_low: 37}, low_field: {warn_low: 9, fail_low: 7}}}   # ACR 2022; chosen from MagneticFieldStrength
+      artifacts_present:   {label: "Artifacts seen (0 = no, 1 = yes)", units: "", manual: true, fail_high: 0}
+
+  mr_weekly_acr_medium:
+    name: "MRI weekly ACR medium phantom"
+    modality: MR
+    analysis: mri_acr
+    frequency: weekly
+    # Same images as the large phantom; holes 1.1 / 1.0 / 0.9 / 0.8 mm.
+    images:
+      axial:
+        SeriesDescription: "(?i)(acr|qc|phantom)"
+        Orientation: "AXIAL"
+      localizer:
+        SeriesDescription: "(?i)(loc|scout|survey|sag)"
+        Orientation: "SAGITTAL"
+    params:
+      phantom: medium              # large | medium | small (sets size, slices, ROI areas, holes)
+      field_strength_t: 1.5
+      # transmit_gain_tag: "0019,1094"   # optional; GE and Siemens are detected automatically
+      # expected_centre_mm: [0, 0, 0]    # phantom centre expected at isocentre (x, y, z)
+      # resolution:                # override the slice 1 resolution-insert geometry if needed
+      #   insert_offset_mm: [28, 0]  # insert centre relative to phantom centre (down, right)
+      #   threshold: 0.08
+    metrics:
+      center_frequency_hz: {label: "Central frequency", units: Hz, previous: {fail: 1.5, units: ppm}}   # week-to-week change (physicist: fail 1.5 ppm; editable under Tests & limits)
+      transmit_gain:   {label: "Transmit gain / reference amplitude (header)", units: "", baseline: {warn: 0.05, fail: 0.10, relative: true}}
+      table_si_offset_mm: {label: "Table position, head-foot (sag localizer)", units: mm, nominal: 0, warn: 3, fail: 5}
+      table_ap_offset_mm: {label: "Table position, ant-post (sag localizer)", units: mm}
+      table_rl_offset_mm: {label: "Table position, left-right (axial)", units: mm, nominal: 0, warn: 3, fail: 5}
+      localizer_length_mm: {label: "Phantom length (sag localizer)", units: mm, nominal: 134, warn: 1.5, fail: 2}
+      diameter_h_mm:   {label: "Diameter, horizontal", units: mm, nominal: 165, warn: 1.5, fail: 2}
+      diameter_v_mm:   {label: "Diameter, vertical",   units: mm, nominal: 165, warn: 1.5, fail: 2}
+      diameter_d1_mm:  {label: "Diameter, diagonal 1", units: mm, nominal: 165, warn: 1.5, fail: 2}
+      diameter_d2_mm:  {label: "Diameter, diagonal 2", units: mm, nominal: 165, warn: 1.5, fail: 2}
+      resolution_ul_mm: {label: "High-contrast resolution, left-right (UL arrays)", units: mm, fail_high: 1.0}
+      resolution_lr_mm: {label: "High-contrast resolution, up-down (LR arrays)", units: mm, fail_high: 1.0}
+      piu_percent:     {label: "Percent integral uniformity", units: "%", warn_low: 92, fail_low: 90, when: {3t: {warn_low: 87, fail_low: 85}}}   # ACR 2022 medium
+      ghosting_ratio:  {label: "Percent-signal ghosting ratio", units: "", warn_high: 0.025, fail_high: 0.03}
+      snr:             {label: "SNR", units: "", baseline: {warn: 0.10, fail: 0.20, relative: true}}
+      low_contrast_spokes: {label: "Low-contrast spokes, ACR T1 (total, slices 8-11)", units: "", manual: true, warn_low: 33, fail_low: 30,
+                           when: {3t: {warn_low: 39, fail_low: 37}, low_field: {warn_low: 9, fail_low: 7}}}   # ACR 2022; chosen from MagneticFieldStrength
+      artifacts_present:   {label: "Artifacts seen (0 = no, 1 = yes)", units: "", manual: true, fail_high: 0}
+
+  mr_weekly_acr_small:
+    name: "MRI weekly ACR small phantom"
+    modality: MR
+    analysis: mri_acr
+    frequency: weekly
+    # 7-slice axial series (5 mm, 3 mm gap): geometry on slice 3, PIU / ghosting on slice 4,
+    # resolution on slice 1 with holes 0.9 / 0.8 / 0.7 mm.
+    images:
+      axial:
+        SeriesDescription: "(?i)(acr|qc|phantom)"
+        Orientation: "AXIAL"
+      localizer:
+        SeriesDescription: "(?i)(loc|scout|survey|sag)"
+        Orientation: "SAGITTAL"
+    params:
+      phantom: small               # large | medium | small (sets size, slices, ROI areas, holes)
+      field_strength_t: 1.5
+      # transmit_gain_tag: "0019,1094"   # optional; GE and Siemens are detected automatically
+      # expected_centre_mm: [0, 0, 0]    # phantom centre expected at isocentre (x, y, z)
+      # resolution:                # override the slice 1 resolution-insert geometry if needed
+      #   insert_offset_mm: [28, 0]  # insert centre relative to phantom centre (down, right)
+      #   threshold: 0.08
+    metrics:
+      center_frequency_hz: {label: "Central frequency", units: Hz, previous: {fail: 1.5, units: ppm}}   # week-to-week change (physicist: fail 1.5 ppm; editable under Tests & limits)
+      transmit_gain:   {label: "Transmit gain / reference amplitude (header)", units: "", baseline: {warn: 0.05, fail: 0.10, relative: true}}
+      table_si_offset_mm: {label: "Table position, head-foot (sag localizer)", units: mm, nominal: 0, warn: 3, fail: 5}
+      table_ap_offset_mm: {label: "Table position, ant-post (sag localizer)", units: mm}
+      table_rl_offset_mm: {label: "Table position, left-right (axial)", units: mm, nominal: 0, warn: 3, fail: 5}
+      localizer_length_mm: {label: "Phantom length (sag localizer)", units: mm, nominal: 100, warn: 1.5, fail: 2}
+      diameter_h_mm:   {label: "Diameter, horizontal", units: mm, nominal: 100, warn: 1.5, fail: 2}
+      diameter_v_mm:   {label: "Diameter, vertical",   units: mm, nominal: 100, warn: 1.5, fail: 2}
+      diameter_d1_mm:  {label: "Diameter, diagonal 1", units: mm, nominal: 100, warn: 1.5, fail: 2}
+      diameter_d2_mm:  {label: "Diameter, diagonal 2", units: mm, nominal: 100, warn: 1.5, fail: 2}
+      resolution_ul_mm: {label: "High-contrast resolution, left-right (UL arrays)", units: mm, fail_high: 0.8}
+      resolution_lr_mm: {label: "High-contrast resolution, up-down (LR arrays)", units: mm, fail_high: 0.8}
+      piu_percent:     {label: "Percent integral uniformity", units: "%", warn_low: 87.5, fail_low: 85}
+      ghosting_ratio:  {label: "Percent-signal ghosting ratio", units: "", warn_high: 0.025, fail_high: 0.03}
+      snr:             {label: "SNR", units: "", baseline: {warn: 0.10, fail: 0.20, relative: true}}
+      low_contrast_spokes: {label: "Low-contrast spokes (total, slices 6-7)", units: "", manual: true, warn_low: 11, fail_low: 9}   # ACR small phantom: >= 9 per series
+      artifacts_present:   {label: "Artifacts seen (0 = no, 1 = yes)", units: "", manual: true, fail_high: 0}
+
+  mg_weekly_acr:
+    name: "Mammo weekly ACR DM phantom + acrylic flat-field"
+    modality: MG
+    analysis: mammo_acr
+    frequency: weekly
+    # Phantom and acrylic images taken the same day are combined into one session even if
+    # they were sent as separate studies (common on Hologic).
+    group_by: day
+    images:
+      phantom:
+        SeriesDescription: "(?i)(\\bacr\\b|phantom)"   # \b so that "acrylic" does not match
+      flat:
+        SeriesDescription: "(?i)(flat|acrylic|uniform|4 ?cm)"
+    params:
+      disk_diameter_mm: 10          # contrast disk used for CNR
+      flat:                         # 4 cm acrylic artifact analysis
+        border_mm: 10
+        roi_mm: 10
+        blob_z: 5
+        line_z: 6
+    metrics:
+      snr:             {label: "Phantom SNR", units: "", warn_low: 45, fail_low: 40,
+                        when: {processed: {baseline: {warn: 0.10, fail: 0.20, relative: true, side: low}}}}   # ACR >= 40 is for raw images
+      cnr:             {label: "Phantom CNR (disk)", units: "", baseline: {warn: 0.10, fail: 0.15, relative: true}}
+      uniformity_percent: {label: "Phantom background non-uniformity", units: "%", warn_high: 8, fail_high: 12}
+      kvp:             {label: "kVp (header)", units: kV}
+      mas:             {label: "mAs (header)", units: mAs, baseline: {warn: 0.10, fail: 0.15, relative: true}}
+      agd_mgy:         {label: "Average glandular dose (header)", units: mGy, warn_high: 2.5, fail_high: 3.0}   # MQSA / ACR: <= 3.0 mGy per view
+      flat_snr:        {label: "Acrylic SNR (centre ROI)", units: "", baseline: {warn: 0.10, fail: 0.15, relative: true}}
+      flat_mean_deviation_percent: {label: "Acrylic max ROI mean deviation", units: "%", warn_high: 10, fail_high: 15, when: {processed: {baseline: {warn: 0.5, fail: 1.0, relative: true, side: high}}}}
+      flat_snr_deviation_percent:  {label: "Acrylic max ROI SNR deviation", units: "%", warn_high: 10, fail_high: 15, when: {processed: {baseline: {warn: 0.5, fail: 1.0, relative: true, side: high}}}}
+      flat_local_nonuniformity_percent: {label: "Acrylic local non-uniformity", units: "%", warn_high: 3, fail_high: 5, when: {processed: {baseline: {warn: 0.5, fail: 1.0, relative: true, side: high}}}}
+      flat_artifact_count:         {label: "Acrylic spot artifacts found", units: "", warn_high: 0, fail_high: 2}
+      flat_artifact_max_percent:   {label: "Strongest spot artifact contrast", units: "%", warn_high: 2, fail_high: 5}
+      flat_line_artifact_count:    {label: "Acrylic line artifacts found", units: "", warn_high: 0, fail_high: 1}
+      flat_line_artifact_percent:  {label: "Strongest line artifact contrast", units: "%"}
+      flat_bad_pixels:             {label: "Isolated bad pixels", units: "", warn_high: 5}
+      fibers:          {label: "Fibers seen (visual)", units: "", manual: true, fail_low: 2}
+      specks:          {label: "Speck groups seen (visual)", units: "", manual: true, fail_low: 3}
+      masses:          {label: "Masses seen (visual)", units: "", manual: true, fail_low: 2}
+
+  # ---------------------------------------------------------------- CT image-quality phantoms
+  ct_acr_phantom:
+    name: "CT ACR phantom (Gammex 464)"
+    modality: CT
+    analysis: ct_phantom
+    frequency: monthly
+    identify:
+      SeriesDescription: "(?i)\\bacr\\b"
+    params:
+      phantom: acr               # acr | catphan504 | catphan600 | catphan604
+      # ACR scores the WATER INSERT of module 1. Give its centre relative to the phantom centre
+      # (mm, [down, right] on the displayed image) after checking one overlay; until then the module 1
+      # background is used as a surrogate and the result notes say so.
+      # acr_water_insert_mm: [-60, 0]
+    metrics:
+      water_hu:        {label: "Water (module 1)", units: HU, warn_low: -5, warn_high: 5, fail_low: -7, fail_high: 7}
+      air_hu:          {label: "Air", units: HU, fail_low: -1005, fail_high: -970}
+      poly_hu:         {label: "Polyethylene", units: HU, fail_low: -107, fail_high: -84}
+      acrylic_hu:      {label: "Acrylic", units: HU, fail_low: 110, fail_high: 135}
+      bone_hu:         {label: "Bone", units: HU, fail_low: 850, fail_high: 970}
+      uniformity_max:  {label: "Uniformity (max |edge - centre|, module 3)", units: HU, warn_high: 5, fail_high: 7}
+      noise_sd:        {label: "Noise (SD, module 3)", units: HU, baseline: {warn: 0.10, fail: 0.20, relative: true}}
+      cnr:             {label: "Low-contrast CNR (25 mm rod, module 2)", units: "", fail_low: 1.0}
+      phantom_diameter_mm: {label: "Phantom diameter", units: mm, nominal: 200, warn: 1, fail: 2}
+      ctdivol:         {label: "CTDIvol (header)", units: mGy, warn_high: 25, fail_high: 30}
+      kvp:             {label: "kVp (header)", units: kV}
+      resolution_lp_cm: {label: "High-contrast resolution seen (module 4)", units: lp/cm, manual: true, fail_low: 6}
+      low_contrast_groups: {label: "Low-contrast rod groups seen (module 2)", units: "", manual: true}
+
+  ct_catphan:
+    name: "CT Catphan"
+    modality: CT
+    analysis: ct_phantom
+    frequency: monthly
+    identify:
+      SeriesDescription: "(?i)catphan"
+    # Insert limits: nominal +/- 40 HU (fail) / 20 HU (warn). Replace the nominals with the values on your
+    # phantom's certificate, or switch them to baselines after acceptance.
+    params:
+      phantom: catphan600        # check the module spacing for your model (see README)
+    metrics:
+      water_hu:        {label: "Water (CTP486 centre)", units: HU, nominal: 0, warn: 4, fail: 7}
+      air_hu:          {label: "Air", units: HU, nominal: -1000, warn: 20, fail: 40}
+      pmp_hu:          {label: "PMP", units: HU, nominal: -200, warn: 20, fail: 40}
+      ldpe_hu:         {label: "LDPE", units: HU, nominal: -100, warn: 20, fail: 40}
+      polystyrene_hu:  {label: "Polystyrene", units: HU, nominal: -35, warn: 20, fail: 40}
+      acrylic_hu:      {label: "Acrylic", units: HU, nominal: 120, warn: 20, fail: 40}
+      delrin_hu:       {label: "Delrin", units: HU, nominal: 340, warn: 20, fail: 40}
+      teflon_hu:       {label: "Teflon", units: HU, nominal: 990, warn: 20, fail: 40}
+      uniformity_max:  {label: "Uniformity (CTP486)", units: HU, warn_high: 4, fail_high: 5}
+      noise_sd:        {label: "Noise (SD, CTP486)", units: HU, baseline: {warn: 0.10, fail: 0.20, relative: true}}
+      cnr:             {label: "Low-contrast CNR (CTP515, 15 mm 1 %)", units: ""}
+      phantom_diameter_mm: {label: "Module diameter", units: mm, nominal: 150, warn: 1, fail: 2}
+      kvp:             {label: "kVp (header)", units: kV}
+      resolution_lp_cm: {label: "High-contrast resolution seen (CTP528)", units: lp/cm, manual: true}
+
+  # ---------------------------------------------------------------- nuclear medicine
+  nm_flood_daily:
+    name: "Gamma camera daily flood (NEMA uniformity)"
+    modality: NM
+    analysis: nm_flood
+    frequency: daily
+    identify:
+      SeriesDescription: "(?i)(flood|uniform)(?!.*bar)"
+    params:
+      bin_mm: 6.4                # NEMA pixel size
+    metrics:
+      # Rises above this camera's own baseline (set the baseline from a good flood of the same count
+      # density), plus an absolute cap. Set the caps from the vendor's NEMA specification and keep them
+      # above the reported iu_noise_floor for your daily count density.
+      iu_ufov:  {label: "Integral uniformity UFOV", units: "%", baseline: {warn: 1.0, fail: 2.0, side: high}, fail_high: 6.0}
+      iu_cfov:  {label: "Integral uniformity CFOV", units: "%", baseline: {warn: 1.0, fail: 2.0, side: high}, fail_high: 5.0}
+      du_ufov:  {label: "Differential uniformity UFOV", units: "%", baseline: {warn: 0.75, fail: 1.5, side: high}, fail_high: 4.0}
+      du_cfov:  {label: "Differential uniformity CFOV", units: "%", baseline: {warn: 0.75, fail: 1.5, side: high}, fail_high: 3.5}
+      iu_noise_floor: {label: "IU expected from counting noise alone", units: "%"}
+      counts_k: {label: "Total counts", units: kcounts}
+      counts_per_pixel: {label: "Counts per NEMA pixel (CFOV)", units: counts}
+
+  # ---------------------------------------------------------------- radiography
+  dx_flat_weekly:
+    name: "DR detector flat-field"
+    modality: DX
+    analysis: dx_flat
+    frequency: weekly
+    identify:
+      SeriesDescription: "(?i)(flat|uniform|qc)"
+    metrics:
+      snr:                         {label: "SNR (centre)", units: "", baseline: {warn: 0.15, fail: 0.30, relative: true}}
+      mean_deviation_percent:      {label: "Max ROI mean deviation", units: "%", warn_high: 10, fail_high: 15, when: {processed: {baseline: {warn: 0.5, fail: 1.0, relative: true, side: high}}}}
+      local_nonuniformity_percent: {label: "Local non-uniformity", units: "%", warn_high: 3, fail_high: 5, when: {processed: {baseline: {warn: 0.5, fail: 1.0, relative: true, side: high}}}}
+      artifact_count:              {label: "Blob artifacts", units: "", warn_high: 0, fail_high: 3}
+      artifact_max_percent:        {label: "Strongest blob artifact contrast", units: "%"}
+      line_artifact_count:         {label: "Line artifacts", units: "", warn_high: 0, fail_high: 2}
+      bad_pixels:                  {label: "Isolated bad pixels", units: "", warn_high: 10}
+      exposure_index:              {label: "Exposure index (header)", units: ""}
+
+  # ---------------------------------------------------------------- PET / gamma camera resolution
+  pet_daily_uniform:
+    name: "PET uniform cylinder (SUV)"
+    modality: PT
+    analysis: pet_uniform
+    frequency: daily
+    identify:
+      SeriesDescription: "(?i)(qc|uniform|cylinder)"
+    # PatientWeight must hold the phantom's water mass (kg) and RadionuclideTotalDose the calibrated
+    # activity, or set params.activity_bq / activity_time / weight_kg.
+    metrics:
+      suv_mean:                 {label: "SUV mean (expect 1.0)", units: "", nominal: 1.0, warn: 0.05, fail: 0.10}
+      axial_uniformity_percent: {label: "Axial uniformity (max slice deviation)", units: "%", warn_high: 5, fail_high: 10}
+      noise_cov_percent:        {label: "Noise (CoV in ROI)", units: "%", baseline: {warn: 0.15, fail: 0.30, relative: true}}
+      activity_kbq_ml:          {label: "Activity concentration", units: kBq/ml}
+
+  nm_bars_weekly:
+    name: "Gamma camera intrinsic resolution (bar phantom)"
+    modality: NM
+    analysis: nm_bars
+    frequency: weekly
+    identify:
+      SeriesDescription: "(?i)bar"
+    params:
+      min_modulation: 0.10
+    metrics:
+      smallest_bar_resolved_mm: {label: "Smallest bars resolved", units: mm, baseline: {warn: 0.5, fail: 1.0}}
+      fwhm_mm:                  {label: "Intrinsic FWHM (estimated)", units: mm, warn_high: 4.5, fail_high: 5.0}
+      modulation_finest:        {label: "Modulation of finest bars", units: ""}
